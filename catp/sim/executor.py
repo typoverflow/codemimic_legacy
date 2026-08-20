@@ -40,6 +40,19 @@ SAFE_BUILTINS = {
 SAFE_BUILTINS["__build_class__"] = _builtins.__build_class__  # allow `class` statements
 SAFE_BUILTINS["__name__"] = "policy"
 
+_IMPORT_WHITELIST = {"numpy", "math", "cv2", "numpy.linalg"}
+
+
+def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):  # noqa: A002
+    """Models write `import numpy as np` no matter what the prompt says; allow
+    exactly the modules that are already provided in the namespace."""
+    if name in _IMPORT_WHITELIST or name.split(".")[0] in _IMPORT_WHITELIST:
+        return _builtins.__import__(name, globals, locals, fromlist, level)
+    raise ImportError(f"import of {name!r} is not allowed (available: np, math, cv2)")
+
+
+SAFE_BUILTINS["__import__"] = _safe_import
+
 
 @dataclass
 class RolloutResult:
