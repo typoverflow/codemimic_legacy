@@ -60,3 +60,29 @@ def set_state(env, state: np.ndarray) -> None:
     env.sim.set_state_from_flattened(state)
     env.sim.forward()
     env.update_state()
+
+
+def snapshot_fixture_state(env) -> dict:
+    """Capture Python-side fixture state (e.g. Microwave._turned_on, timers,
+    temperature flags) that lives OUTSIDE the mujoco state vector.
+
+    set_state() alone cannot restore these, so the worker snapshots them right
+    after a pristine reset_to() and restores them before every fast-path reuse
+    of the loaded scene. Only scalar attributes are tracked — sufficient for
+    robocasa's stateful fixtures, whose mutable state is bools/floats/strs.
+    """
+    snap = {}
+    for name, fxtr in getattr(env, "fixtures", {}).items():
+        snap[name] = {
+            k: v
+            for k, v in vars(fxtr).items()
+            if isinstance(v, (bool, int, float, str, type(None), np.bool_, np.integer, np.floating))
+        }
+    return snap
+
+
+def restore_fixture_state(env, snap: dict) -> None:
+    for name, attrs in snap.items():
+        fxtr = env.fixtures.get(name)
+        if fxtr is not None:
+            vars(fxtr).update(attrs)
