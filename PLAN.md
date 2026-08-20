@@ -1,0 +1,71 @@
+# Plan fo this project
+
+In this project, I want to use coding agent to write code to track human behaviors in teleoperation. 
+
+The motivating is that, nowadays cap-x has already demonstrated that coding agents can write code to accomplish embodied tasks through multiple rounds of code-drafting -- interaction -- revising. However, purely improving the code through interaction is inefficient, plus typically we have human teleoperation demonstration of the task, and in this way the data is wasted. 
+
+Another approach is using VLAs to fit on these teleoperation data. However, this is similar to letting the VLA to fit the answer without asking why human does so. 
+
+I want you to do a project, which finetunes coding agents with a simulator and existing human teleoperation data on that simulator. The agent is given many video-action-instruction triplets, and it need to write the code so that when the simulator is reset to the initial state of that segment, the code can replicate the action sequence in the dataset. 
+
+The code that the agent write is basically a piece of closed-loop function, which each time takes the observation from the simulator, and return the action. It should also come with a termination function that states that the execution should stop. 
+
+Each time the agent write the code, we will use a simulator, reset the simulator to the initial state of that segment, apply the code, and compare 1) the generated actions to the ground-truth actions; and 2) the final state to the ground truth target state. Based on these we can calculate a reward, and use that reward to train the agent. 
+
+This is analogous to training general coding agent -- the deliverable is still code, but the reward is given by the comparisons above, instead of the unit tests. 
+
+Please help me to build the full pipeline. My suggestion is that, 
+1) use `slime/` as the VLM RL framework. 
+2) use robocasa and robocasa's datasets (for now focus on the lerobot-v3 format atomic task dataset data/robocasa365-pretrain-atomic)
+3) add robocasa git@github.com:typoverflow/robocasa.git and slime git@github.com:typoverflow/slime.git in this repo and manage them wisely. you can use methods like git submodule to manage them; but if you have better options, please move forward. 
+
+Please separate your building plan into steps. In the below, please detail on your planned steps and progress. 
+
+---
+
+# Build plan (Claude, 2026-08-20)
+
+## Confirmed design decisions
+
+- **Generated-code contract**: the program must define `policy(obs) -> np.ndarray(12)` (LeRobot action ordering) and `terminate(obs) -> bool`, where `obs = {"proprio": {base_pos, base_quat, eef_pos_rel, eef_quat_rel, gripper_qpos}, "images": {agentview_left, agentview_right, eye_in_hand}}` — **proprio + images only, no privileged object poses** (user decision). Exec namespace: numpy, cv2, math; per-call timeout; step budget 1.25× task horizon.
+- **Base model**: Qwen3.5-35B-A3B (natively multimodal; the only VLM with full native slime training support via `scripts/models/qwen3.5-35B-A3B-vl.sh`).
+- **RL scheme**: single-turn GRPO first (write code once per segment); multi-turn execute→feedback→revise loop is phase 2.
+- **Reward**: `r = 0.5·success + 0.3·exp(−β·final-state error vs GT states[-1]) + 0.2·mean_t exp(−α‖a_t−a_gt_t‖²)` − penalties (no code block / exception); action term gated on `steps_executed ≥ 0.5·T_gt`. GT final state comes from the demo's recorded `states.npz[-1]`, never from re-replaying actions.
+
+## Architecture
+
+- `slime` and `robocasa` are **git submodules** under `third_party/` (both forks are byte-identical to upstream, so all project code lives in `catp/`; slime hooks are import-path strings — no fork edits). robosuite is cloned (source install required by robocasa) into `third_party/robosuite`.
+- **Three dependency contexts** (robocasa hard-pins mujoco==3.3.1/numpy==2.2.5/lerobot==0.3.3, which conflicts with both slime's stack and reading the v3 mirror):
+  1. `sim` env — uv venv, py3.11, robocasa pins; runs the **sim reward service** (FastAPI on 127.0.0.1:8100).
+  2. `train` env — slime docker container (`slimerl/slime:latest`, `--network host`, mounts /data + /scratch); talks to the sim service over HTTP via a deps-free `catp/sim/client.py`.
+  3. `prep` env — uv, modern pyarrow+pyav to read the v3 mirror without lerobot.
+- **Sim reward service**: `POST /evaluate {episode_uid, code} → {reward, components, divergence_step, ...}`. N worker processes, requests routed by `hash(episode_uid)` so all GRPO candidates for one episode reuse one expensive `reset_to` (scene compile 5–20 s) and then reset in milliseconds via `sim.set_state_from_flattened`. Envs render offscreen (EGL, 3×256×256 cams) since generated code consumes images; workers spread across GPUs via `MUJOCO_EGL_DEVICE_ID`.
+- **Reset-to-demo recipe** (from `robocasa/scripts/dataset_scripts/playback_dataset.py:165`): needs per-episode `extras/` (`ep_meta.json`, `model.xml.gz`, `states.npz`) which the local v3 mirror **lacks** — they are fetched from the official RoboCasa365 Box tars via `source_prefix` + `source_episode_index`.
+- **Known traps handled**: LeRobot action ordering `[base4,mode1,pos3,aa3,grip1]` ≠ robosuite env ordering `[pos3,rot3,grip1,base4,mode1]` (`reorder_lerobot_action`); robosuite images vertically flipped; ep_meta alone re-samples object poses (need model.xml + states[0]).
+
+## Milestones & progress
+
+- [x] **M0 — Scaffold + environments.** ✅ 2026-08-20. git repo + submodules (slime @41014d1, robocasa @921c9a5, both = upstream main) + robosuite clone; `catp/` package + pyproject (dep groups sim/prep/train-client) + `scripts/setup_sim_env.sh`; sim uv env at `envs/sim` (py3.11, mujoco 3.3.1, numpy 2.2.5, robocasa installed --no-deps to skip lerobot/tianshou pins); kitchen assets downloaded (~15.5 GB, textures+generative+fixtures+objects); `slimerl/slime:latest` pulled (sglang 0.5.15.post1, ray 2.56.1, torch 2.11.0+cu129 — slime itself will be `pip install -e third_party/slime` at container launch); Qwen3.5-35B-A3B (67 GB, 14 shards) at `/scratch/cgao304/dev/agentic/catp/models/`. *Verified*: EGL headless render OK; CloseDrawer env created headless, reset + 10 steps + 3×256×256 camera obs OK.
+- [ ] **M1 — Data prep + replay verification.** Download `extras/` for all 65 atomic tasks (keep extras, drop tars); build `index.parquet` joining v3 mirror ↔ extras; build per-episode bundles (states, model.xml, ep_meta, env_kwargs, GT actions both orderings, k prompt frames from v3 mp4s); `replay_check`: reset_to + GT-action replay, success-on-final-GT-state ≈ 100%.
+- [ ] **M2 — Sim reward service + reference policies.** obs_api/executor/reward/worker/server; hand-written `policy/terminate` for 2–3 easy tasks (CloseDrawer, CloseMicrowave) scoring ≥ 0.8 success; robustness (garbage/looping code) + throughput checks (256 concurrent evals ≤ ~3–4 min).
+- [ ] **M3 — Offline eval of frozen model (go/no-go).** sglang serve Qwen3.5-35B-A3B; send exact training prompts, k samples/episode; per-task exec_ok / reward-variance table. If exec_ok ≈ 0 → SFT cold-start (distill from stronger prompted model through the same reward filter, slime SFT path) before RL.
+- [ ] **M4 — slime GRPO end-to-end (5-task subset).** `catp/rl/generate.py` via `--custom-generate-function-path`; train/eval parquet with `<image>` prompts; zero-variance group filter; CPU contract test; smoke run shows rising reward.
+- [ ] **M5 — Scale + phase 2.** All 65 tasks with curriculum by M3 baseline reward; multi-turn revise loop (geo3k `BaseInteractionEnv` contract); full eval suite.
+
+*(Each milestone: implement → verify → check the box with a short progress note → stop for review.)*
+
+## Repo layout
+
+```
+catp/
+├── data/      v3_reader.py · download_extras.py · build_index.py · build_bundles.py
+├── sim/       episode_store.py · action_order.py · obs_api.py · executor.py ·
+│              reward.py · worker.py · server.py · client.py
+├── rl/        prompts.py · build_dataset.py · generate.py · rollout_env.py (phase 2) ·
+│              config.yaml · run_catp_grpo.py
+├── eval/      replay_check.py · offline_eval.py
+└── reference_policies/
+third_party/   slime/ (submodule) · robocasa/ (submodule) · robosuite/ (cloned)
+```
+
+

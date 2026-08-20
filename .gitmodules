@@ -1,0 +1,8 @@
+[submodule "third_party/slime"]
+	path = third_party/slime
+	url = git@github.com:typoverflow/slime.git
+	ignore = untracked
+[submodule "third_party/robocasa"]
+	path = third_party/robocasa
+	url = git@github.com:typoverflow/robocasa.git
+	ignore = untracked

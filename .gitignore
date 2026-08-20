@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+/envs/
+/data
+/models
+outputs/
+wandb/
+*.log
+third_party/robosuite/
+robocasa/macros_private.py
+.omc/
