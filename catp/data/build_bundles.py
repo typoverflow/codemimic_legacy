@@ -27,8 +27,8 @@ import pandas as pd
 from catp.data import v3_reader
 from catp.sim.action_order import lerobot_to_env
 
-DEFAULT_INDEX = "/scratch/cgao304/dev/agentic/catp/index.parquet"
-DEFAULT_OUT = "/scratch/cgao304/dev/agentic/catp/bundles"
+DEFAULT_INDEX = "/scratch/cgao304/dev/agentic/catp/artifacts/index.parquet"
+DEFAULT_OUT = "/scratch/cgao304/dev/agentic/catp/artifacts/bundles"
 FPS = 20.0
 
 

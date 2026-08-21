@@ -49,23 +49,27 @@ Please separate your building plan into steps. In the below, please detail on yo
 - [x] **M1 — Data prep + replay verification.** ✅ 2026-08-20. `catp/data/{v3_reader,download_extras,build_index,build_bundles}.py` + `catp/sim/{action_order,episode_store,reset}.py` + `catp/eval/replay_check.py`. Extras streamed from Box tars (extras-only extraction, 1.6 GB) for all 65 tasks; `index.parquet` joins **7356/7356** episodes; **7356 bundles** built (1.2 GB: GT actions both orderings, 6 agentview + 1 wrist prompt frames). Replay sweep (2 eps × 65 tasks, 6 GPU shards): **final_state_success 92.3%, replay_success 90.0%**; resets 4–12 s, replay ~30 Hz. The 6 final-state-check failures (CloseBlenderLid, PickPlaceCounterToBlender, StartCoffeeMachine, TurnOffMicrowave, TurnOnBlender, TurnOnMicrowave) are the known stateful-fixture cases — their Python-side fixture state only advances through `env.step`, so the static state-jump check can't flip them; success still fires during real stepped execution, so RL reward remains sound (reward server will rely on success-during-execution for these).
 - [x] **M2 — Sim reward service.** ✅ 2026-08-20. `catp/sim/{obs_api,executor,reward,worker,server,client}.py` + `catp/eval/{service_check,throughput_check}.py`. FastAPI service on 127.0.0.1:8100; spawn-based worker pool with episode-affinity routing (same episode → same worker → one scene load, then ms-level state resets); EGL rendering spread across GPUs; workers respawn on death / after N evals. Hand-written reference policies **descoped** (user decision — too hard under proprio+image-only obs); replaced by probe suite: GT-replay-as-code (validates the full code→sim→reward path, reward ≈ 1.0), zero policy (0.02–0.05), garbage/raiser/hang (0.0, server survives) — `service_check: PASS`. **Bug found & fixed**: cached-scene fast path leaked Python-side fixture state across evaluations (e.g. `Microwave._turned_on` stayed on → free success for any policy); now snapshot/restore pristine fixture state around every fast-path reset. Throughput: 32 worst-case evals (full step budget + rendering) in 153 s on 8 workers ⇒ ~38 s/eval/worker; ~0.85 evals/s extrapolated at 32 workers (256-eval GRPO batch ≈ 5 min; real policies cheaper).
 - [x] **M3 — Offline eval of frozen model (go/no-go).** ✅ 2026-08-20. Test model switched to **Qwen3-VL-8B-Instruct** (user decision; 8B VL — vision needed for the frame prompts; slime can't train it natively but M3 is inference-only). `catp/rl/prompts.py` (system prompt documents the obs/action contract; user turn = instruction + 6 agentview frames + wrist frame) + `catp/eval/offline_eval.py`; sglang served in the slime container on GPU 7 (`catp-sglang`, :30000; note: sglang rejects n>1 with images → k parallel n=1 requests, prefix-cached). Executor now allows whitelisted imports (numpy/math/cv2) since models write `import numpy` regardless of instructions. **Results** (10 eps × k=4, 5 tasks, 192 s): parsed 100%, exec_ok 67.5%, reward mean 0.024 / max 0.092, success 0%, within-group reward std > 0.01 for **100%** of groups → **GO** (dense-signal criteria met), with the caveat that success=0% makes SFT cold-start likely valuable after M4 wiring.
-- [ ] **M4 — slime GRPO end-to-end (5-task subset).** `catp/rl/generate.py` via `--custom-generate-function-path`; train/eval parquet with `<image>` prompts; zero-variance group filter; CPU contract test; smoke run shows rising reward.
+- [x] **M4 — slime GRPO end-to-end (5-task subset).** ✅ 2026-08-21. Model switched to **Qwen3-VL-8B** (user decision) — required porting native training support to slime, done entirely outside the submodule in `catp/slime_ext/qwen3_vl.py` (HF→Megatron loader, model provider with deepstack injection + interleaved MRoPE, vocab-unpad patch for TP>1). Single-turn rollouts via slime's default multimodal path + `catp/rl/reward_rm.py` as `--custom-rm-path` (simpler than a custom generate fn); dataset via `catp/rl/build_dataset.py`; zero-variance group filter; CPU contract test passing. 20-rollout smoke run (8 eps × 4 samples, TP=2/DP=4, ~2 h): train-vs-rollout logprob diff ≈ 0.010 throughout (port correctness), **held-out eval reward 0.0246 → 0.0372 (+51%)**, truncation → 0; rollout 274 s vs train 8 s per cycle. Fixes en route: transformers pin (sglang qwen3_asr collision), docker `--ulimit nofile=1M` (raylet death), `--ref-load` workaround, OOM (TP2 + dynamic batch + ViT ckpting + expandable_segments). See BUILD.md for the full engineering record.
 - [ ] **M5 — Scale + phase 2.** All 65 tasks with curriculum by M3 baseline reward; multi-turn revise loop (geo3k `BaseInteractionEnv` contract); full eval suite.
 
 *(Each milestone: implement → verify → check the box with a short progress note → stop for review.)*
 
 ## Repo layout
 
+See BUILD.md for the authoritative, up-to-date layout and run commands.
+
 ```
 catp/
 ├── data/      v3_reader.py · download_extras.py · build_index.py · build_bundles.py
-├── sim/       episode_store.py · action_order.py · obs_api.py · executor.py ·
-│              reward.py · worker.py · server.py · client.py
-├── rl/        prompts.py · build_dataset.py · generate.py · rollout_env.py (phase 2) ·
-│              config.yaml · run_catp_grpo.py
-├── eval/      replay_check.py · offline_eval.py
-└── reference_policies/
+├── sim/       episode_store.py · action_order.py · reset.py · obs_api.py ·
+│              executor.py · reward.py · worker.py · server.py · client.py
+├── rl/        prompts.py · build_dataset.py · reward_rm.py · config.yaml · run_catp_grpo.sh
+├── slime_ext/ qwen3_vl.py (native Qwen3-VL training support for slime)
+└── eval/      replay_check.py · service_check.py · throughput_check.py · offline_eval.py
+tests/         test_reward_rm.py
 third_party/   slime/ (submodule) · robocasa/ (submodule) · robosuite/ (cloned)
+artifacts/     generated data (index, bundles, extras, rl_data, eval results)
+outputs/       run logs
 ```
 
 

@@ -22,8 +22,8 @@ import pandas as pd
 from catp.rl.prompts import build_messages, extract_code
 from catp.sim import client as sim_client
 
-INDEX = "/scratch/cgao304/dev/agentic/catp/index.parquet"
-BUNDLES = "/scratch/cgao304/dev/agentic/catp/bundles"
+INDEX = "/scratch/cgao304/dev/agentic/catp/artifacts/index.parquet"
+BUNDLES = "/scratch/cgao304/dev/agentic/catp/artifacts/bundles"
 
 
 async def generate_codes(args, bundle_dir: str, k: int) -> list[str | None]:
@@ -121,7 +121,7 @@ def main() -> None:
     ap.add_argument("--max-tokens", type=int, default=2500)
     ap.add_argument("--llm-url", default="http://127.0.0.1:30000")
     ap.add_argument("--sim-url", default="http://127.0.0.1:8100")
-    ap.add_argument("--out", default="/scratch/cgao304/dev/agentic/catp/offline_eval.jsonl")
+    ap.add_argument("--out", default="/scratch/cgao304/dev/agentic/catp/artifacts/offline_eval.jsonl")
     args = ap.parse_args()
     asyncio.run(run(args))
 

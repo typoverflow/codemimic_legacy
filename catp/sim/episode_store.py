@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-DEFAULT_BUNDLES_ROOT = "/scratch/cgao304/dev/agentic/catp/bundles"
+DEFAULT_BUNDLES_ROOT = "/scratch/cgao304/dev/agentic/catp/artifacts/bundles"
 
 
 @dataclass

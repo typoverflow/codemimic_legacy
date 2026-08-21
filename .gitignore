@@ -5,6 +5,7 @@ __pycache__/
 /envs/
 /data
 /models
+/artifacts/
 outputs/
 wandb/
 *.log

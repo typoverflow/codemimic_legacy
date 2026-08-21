@@ -29,7 +29,7 @@ import requests
 
 from catp.data import v3_reader
 
-DEFAULT_OUT = "/scratch/cgao304/dev/agentic/catp/robocasa365_extras"
+DEFAULT_OUT = "/scratch/cgao304/dev/agentic/catp/artifacts/robocasa365_extras"
 BOX_LINKS_PATH = (
     "/data/cgao304/dev/agentic/catp/third_party/robocasa/robocasa/models/assets/"
     "box_links/box_links_ds.json"

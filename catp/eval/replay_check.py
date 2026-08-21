@@ -58,7 +58,7 @@ def main() -> None:
     ap.add_argument("--per-task", type=int, default=2)
     ap.add_argument("--tasks", default=None, help="comma-separated task filter")
     ap.add_argument("--use-camera-obs", action="store_true", help="also render cameras during replay")
-    ap.add_argument("--out", default="/scratch/cgao304/dev/agentic/catp/replay_check.jsonl")
+    ap.add_argument("--out", default="/scratch/cgao304/dev/agentic/catp/artifacts/replay_check.jsonl")
     ap.add_argument("--shard", default=None, help="i/n: process only the i-th of n task shards")
     args = ap.parse_args()
     if args.shard:
