@@ -58,6 +58,7 @@ def main() -> None:
     ap.add_argument("--tasks", default=None, help="comma-separated; default all")
     ap.add_argument("--eval-frac", type=float, default=0.1)
     ap.add_argument("--out-dir", default="/scratch/cgao304/dev/agentic/coda/artifacts/rl_data")
+    ap.add_argument("--workers", type=int, default=12)
     args = ap.parse_args()
 
     root = episode_store.DEFAULT_EPISODES_ROOT
@@ -65,13 +66,19 @@ def main() -> None:
     if args.tasks:
         df = df[df.task.isin(args.tasks.split(","))]
 
-    rows = []
-    for r in df.itertuples():
-        problem, frames = build_problem(
-            os.path.join(root, r.task, r.episode_uid),
-            os.path.join(args.out_dir, "frames", r.episode_uid),
-        )
-        rows.append(dict(problem=problem, images=frames, label=r.episode_uid, task=r.task))
+    from concurrent.futures import ProcessPoolExecutor
+
+    jobs = [
+        (os.path.join(root, r.task, r.episode_uid),
+         os.path.join(args.out_dir, "frames", r.episode_uid))
+        for r in df.itertuples()
+    ]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        built = list(pool.map(build_problem, *zip(*jobs), chunksize=8))
+    rows = [
+        dict(problem=problem, images=frames, label=r.episode_uid, task=r.task)
+        for r, (problem, frames) in zip(df.itertuples(), built)
+    ]
     out = pd.DataFrame(rows)
 
     # split per task by episode
