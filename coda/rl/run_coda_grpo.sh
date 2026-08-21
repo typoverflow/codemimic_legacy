@@ -54,6 +54,10 @@ ROLLOUT_ARGS=(
    --rollout-shuffle
    --custom-rm-path coda.rl.reward_rm.custom_rm
    --custom-config-path ${CODA_DIR}/coda/rl/config.yaml
+   # sim-stat aggregation to wandb (rollout/sim/* and eval/*/sim/*); both hooks
+   # return False so slime's default rollout/eval/perf logging still runs
+   --custom-rollout-log-function-path coda.rl.wandb_log.log_rollout
+   --custom-eval-rollout-log-function-path coda.rl.wandb_log.log_eval
    --dynamic-sampling-filter-path slime.rollout.filter_hub.dynamic_sampling_filters.check_reward_nonzero_std
    --over-sampling-batch-size 12
    --num-rollout 20
@@ -106,7 +110,7 @@ if [ -n "$WANDB_API_KEY" ]; then
    WANDB_ARGS=(
       --use-wandb
       --wandb-project coda-grpo
-      --wandb-group qwen3.5-35b-a3b-smoke
+      --wandb-group qwen3-vl-8b
       --wandb-key ${WANDB_API_KEY}
       --disable-wandb-random-suffix
    )

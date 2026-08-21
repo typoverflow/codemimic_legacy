@@ -40,6 +40,8 @@ coda/                      project package (all our code — the submodules are 
 │   ├── prompts.py         system prompt (obs/action contract doc) + user turn + code extraction
 │   ├── build_dataset.py   train/eval parquet for slime --prompt-data (<image> placeholders)
 │   ├── reward_rm.py       slime --custom-rm-path: extract code -> POST sim service -> reward
+│   ├── wandb_log.py       rollout/eval log hooks: sim stats (components, terminated_by,
+│   │                      divergence, wall time) -> wandb as rollout/sim/* and eval/*/sim/*
 │   ├── config.yaml        slime --custom-config-path (sim URL, timeouts)
 │   └── run_coda_grpo.sh   GRPO launch script (adapted from slime's geo3k example)
 ├── slime_ext/

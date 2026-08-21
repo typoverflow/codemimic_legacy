@@ -51,5 +51,6 @@ def _stash(sample, result: dict) -> None:
         sample.metadata = {}
     sample.metadata["sim"] = {
         k: result.get(k)
-        for k in ("reward", "components", "steps_executed", "terminated_by", "error", "wall_s")
+        for k in ("reward", "components", "steps_executed", "terminated_by",
+                  "divergence_step", "error", "wall_s")
     }
