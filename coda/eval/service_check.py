@@ -11,7 +11,7 @@ Probes per episode:
 Expected ordering: replay >> zero >= {garbage, raiser, hang}; server stays healthy.
 
 Usage:
-    envs/sim/bin/python -m catp.eval.service_check --episodes ep00000,ep00100,... [--concurrency 8]
+    envs/sim/bin/python -m coda.eval.service_check --episodes ep00000,ep00100,... [--concurrency 8]
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import time
 
 import numpy as np
 
-from catp.sim import client, episode_store
+from coda.sim import client, episode_store
 
 REPLAY_TEMPLATE = """
 GT = np.array({actions})

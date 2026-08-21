@@ -8,9 +8,9 @@ Columns:
              to address the sim reward service
 
 Usage (prep env):
-    python -m catp.rl.build_dataset \
+    python -m coda.rl.build_dataset \
         --tasks CloseDrawer,CloseMicrowave,CloseCabinet,TurnOnMicrowave,OpenDrawer \
-        --eval-frac 0.1 --out-dir /scratch/cgao304/dev/agentic/catp/artifacts/rl_data
+        --eval-frac 0.1 --out-dir /scratch/cgao304/dev/agentic/coda/artifacts/rl_data
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ import os
 
 import pandas as pd
 
-from catp.rl.prompts import SYSTEM_PROMPT, USER_TEMPLATE
+from coda.rl.prompts import SYSTEM_PROMPT, USER_TEMPLATE
 
-INDEX = "/scratch/cgao304/dev/agentic/catp/artifacts/index.parquet"
-BUNDLES = "/scratch/cgao304/dev/agentic/catp/artifacts/bundles"
+INDEX = "/scratch/cgao304/dev/agentic/coda/artifacts/index.parquet"
+BUNDLES = "/scratch/cgao304/dev/agentic/coda/artifacts/bundles"
 
 
 def build_problem(bundle_dir: str) -> tuple[str, list[str]] | None:
@@ -51,7 +51,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tasks", default=None, help="comma-separated; default all")
     ap.add_argument("--eval-frac", type=float, default=0.1)
-    ap.add_argument("--out-dir", default="/scratch/cgao304/dev/agentic/catp/artifacts/rl_data")
+    ap.add_argument("--out-dir", default="/scratch/cgao304/dev/agentic/coda/artifacts/rl_data")
     args = ap.parse_args()
 
     df = pd.read_parquet(INDEX)

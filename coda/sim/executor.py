@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from catp.sim.action_order import lerobot_to_env
-from catp.sim.obs_api import make_obs, obs_from_env
+from coda.sim.action_order import lerobot_to_env
+from coda.sim.obs_api import make_obs, obs_from_env
 
 import builtins as _builtins
 

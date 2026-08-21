@@ -1,18 +1,18 @@
 #!/bin/bash
-# CATP single-turn GRPO — smoke-scale launch (5-task subset).
+# CODA single-turn GRPO — smoke-scale launch (5-task subset).
 # Adapted from third_party/slime/examples/geo3k_vlm/run_geo3k_qwen35.sh.
-# Run INSIDE the slime docker container (catp-train), cwd = slime repo root:
-#   docker exec catp-train bash /data/cgao304/dev/agentic/catp/catp/rl/run_catp_grpo.sh
+# Run INSIDE the slime docker container (coda-train), cwd = slime repo root:
+#   docker exec coda-train bash /data/cgao304/dev/agentic/coda/coda/rl/run_coda_grpo.sh
 #
 # Requires on the host: sim reward service on 127.0.0.1:8100 (the container
 # runs with --network host).
 
 set -ex
 
-CATP_DIR="/data/cgao304/dev/agentic/catp"
-SLIME_DIR="${CATP_DIR}/third_party/slime"
-MODEL_DIR="/scratch/cgao304/dev/agentic/catp/models/Qwen3-VL-8B-Instruct"
-DATA_DIR="/scratch/cgao304/dev/agentic/catp/artifacts/rl_data"
+CODA_DIR="/data/cgao304/dev/agentic/coda"
+SLIME_DIR="${CODA_DIR}/third_party/slime"
+MODEL_DIR="/scratch/cgao304/dev/agentic/coda/models/Qwen3-VL-8B-Instruct"
+DATA_DIR="/scratch/cgao304/dev/agentic/coda/artifacts/rl_data"
 NUM_GPUS=8
 
 cd "${SLIME_DIR}"
@@ -20,7 +20,7 @@ cd "${SLIME_DIR}"
 # transformers 5.15 ships a `qwen3_asr` config that collides with the image's
 # sglang registering the same name (crash on import). Stock 5.12.1 supports
 # Qwen3.5 fine.
-pip install httpx  # for catp.sim.client
+pip install httpx  # for coda.sim.client
 
 # Cleanup previous runs
 pkill -9 sglang || true
@@ -52,8 +52,8 @@ ROLLOUT_ARGS=(
    --label-key label
    --apply-chat-template
    --rollout-shuffle
-   --custom-rm-path catp.rl.reward_rm.custom_rm
-   --custom-config-path ${CATP_DIR}/catp/rl/config.yaml
+   --custom-rm-path coda.rl.reward_rm.custom_rm
+   --custom-config-path ${CODA_DIR}/coda/rl/config.yaml
    --dynamic-sampling-filter-path slime.rollout.filter_hub.dynamic_sampling_filters.check_reward_nonzero_std
    --over-sampling-batch-size 12
    --num-rollout 20
@@ -68,7 +68,7 @@ MULTIMODAL_KEYS='{"image": "images"}'
 
 EVAL_ARGS=(
    --eval-interval 10
-   --eval-prompt-data catp ${DATA_DIR}/eval.parquet
+   --eval-prompt-data coda ${DATA_DIR}/eval.parquet
    --n-samples-per-eval-prompt 1
    --eval-max-response-len 3072
 )
@@ -105,7 +105,7 @@ SGLANG_ARGS=(
 if [ -n "$WANDB_API_KEY" ]; then
    WANDB_ARGS=(
       --use-wandb
-      --wandb-project catp-grpo
+      --wandb-project coda-grpo
       --wandb-group qwen3.5-35b-a3b-smoke
       --wandb-key ${WANDB_API_KEY}
       --disable-wandb-random-suffix
@@ -141,7 +141,7 @@ BACKEND_ARGS=(
 # Qwen3-VL-8B language tower == Qwen3-8B; rope_theta differs (5e6).
 MODEL_ARGS_ROTARY_BASE=5000000
 source "${SLIME_DIR}/scripts/models/qwen3-8B.sh"
-MODEL_ARGS+=(--spec catp.slime_ext.qwen3_vl get_qwen3_vl_model_provider)
+MODEL_ARGS+=(--spec coda.slime_ext.qwen3_vl get_qwen3_vl_model_provider)
 
 export MASTER_ADDR=${MASTER_ADDR:-"127.0.0.1"}
 export no_proxy="127.0.0.1,${MASTER_ADDR}"
@@ -149,11 +149,11 @@ ray start --head --node-ip-address ${MASTER_ADDR} --num-gpus ${NUM_GPUS} --disab
 
 RUNTIME_ENV_JSON="{
   \"env_vars\": {
-    \"PYTHONPATH\": \"/root/Megatron-LM/:${CATP_DIR}\",
+    \"PYTHONPATH\": \"/root/Megatron-LM/:${CODA_DIR}\",
     \"PYTORCH_CUDA_ALLOC_CONF\": \"expandable_segments:True\",
     \"CUDA_DEVICE_MAX_CONNECTIONS\": \"1\",
     \"NCCL_NVLS_ENABLE\": \"${HAS_NVLINK}\",
-    \"CATP_SIM_URL\": \"http://127.0.0.1:8100\"
+    \"CODA_SIM_URL\": \"http://127.0.0.1:8100\"
   }
 }"
 

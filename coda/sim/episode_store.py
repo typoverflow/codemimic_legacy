@@ -1,4 +1,4 @@
-"""Load per-episode bundles (built by catp.data.build_bundles) for the sim service.
+"""Load per-episode bundles (built by coda.data.build_bundles) for the sim service.
 
 No lerobot / pandas dependencies — bundles + extras are self-contained
 (json / npz / gzip / jpg).
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-DEFAULT_BUNDLES_ROOT = "/scratch/cgao304/dev/agentic/catp/artifacts/bundles"
+DEFAULT_BUNDLES_ROOT = "/scratch/cgao304/dev/agentic/coda/artifacts/bundles"
 
 
 @dataclass

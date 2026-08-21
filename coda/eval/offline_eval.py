@@ -6,7 +6,7 @@ sim reward service, and reports per-task exec_ok / reward mean & within-group
 std / success — the go/no-go signal for RL-from-base.
 
 Usage (prep env; sglang on :30000, sim service on :8100):
-    python -m catp.eval.offline_eval --n-episodes 10 --k 4 [--tasks CloseDrawer,...]
+    python -m coda.eval.offline_eval --n-episodes 10 --k 4 [--tasks CloseDrawer,...]
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ import time
 import numpy as np
 import pandas as pd
 
-from catp.rl.prompts import build_messages, extract_code
-from catp.sim import client as sim_client
+from coda.rl.prompts import build_messages, extract_code
+from coda.sim import client as sim_client
 
-INDEX = "/scratch/cgao304/dev/agentic/catp/artifacts/index.parquet"
-BUNDLES = "/scratch/cgao304/dev/agentic/catp/artifacts/bundles"
+INDEX = "/scratch/cgao304/dev/agentic/coda/artifacts/index.parquet"
+BUNDLES = "/scratch/cgao304/dev/agentic/coda/artifacts/bundles"
 
 
 async def generate_codes(args, bundle_dir: str, k: int) -> list[str | None]:
@@ -121,7 +121,7 @@ def main() -> None:
     ap.add_argument("--max-tokens", type=int, default=2500)
     ap.add_argument("--llm-url", default="http://127.0.0.1:30000")
     ap.add_argument("--sim-url", default="http://127.0.0.1:8100")
-    ap.add_argument("--out", default="/scratch/cgao304/dev/agentic/catp/artifacts/offline_eval.jsonl")
+    ap.add_argument("--out", default="/scratch/cgao304/dev/agentic/coda/artifacts/offline_eval.jsonl")
     args = ap.parse_args()
     asyncio.run(run(args))
 

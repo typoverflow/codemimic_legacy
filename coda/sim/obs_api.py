@@ -19,7 +19,7 @@ Contract (user decision: proprio + images ONLY, no privileged object state):
     }
 
 The proprio fields match the dataset's observation.state layout
-(catp/sim/action_order.py STATE_KEYS) so demo statistics transfer directly.
+(coda/sim/action_order.py STATE_KEYS) so demo statistics transfer directly.
 Raw robosuite camera arrays are vertically flipped; we un-flip here.
 """
 

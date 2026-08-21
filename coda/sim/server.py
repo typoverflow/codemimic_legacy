@@ -5,7 +5,7 @@ Routing: requests for the same episode_uid always hit the same worker
 scene load and then reset in milliseconds.
 
 Run (sim env, host):
-    MUJOCO_GL=egl envs/sim/bin/python -m catp.sim.server --workers 16 --port 8100
+    MUJOCO_GL=egl envs/sim/bin/python -m coda.sim.server --workers 16 --port 8100
 """
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ import time
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from catp.sim import episode_store
-from catp.sim.worker import worker_main
+from coda.sim import episode_store
+from coda.sim.worker import worker_main
 
-app = FastAPI(title="catp sim reward service")
+app = FastAPI(title="coda sim reward service")
 STATE: dict = {}
 
 

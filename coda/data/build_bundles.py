@@ -6,7 +6,7 @@ files: the episode's GT actions (both orderings) and k prompt frames decoded
 from the shared mp4s.
 
 Usage (prep env):
-    python -m catp.data.build_bundles [--k-frames 6] [--limit N] [--workers 8]
+    python -m coda.data.build_bundles [--k-frames 6] [--limit N] [--workers 8]
 
 Bundle layout: <out>/<task>/<episode_uid>/
     bundle.json          # metadata + extras paths
@@ -24,11 +24,11 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import numpy as np
 import pandas as pd
 
-from catp.data import v3_reader
-from catp.sim.action_order import lerobot_to_env
+from coda.data import v3_reader
+from coda.sim.action_order import lerobot_to_env
 
-DEFAULT_INDEX = "/scratch/cgao304/dev/agentic/catp/artifacts/index.parquet"
-DEFAULT_OUT = "/scratch/cgao304/dev/agentic/catp/artifacts/bundles"
+DEFAULT_INDEX = "/scratch/cgao304/dev/agentic/coda/artifacts/index.parquet"
+DEFAULT_OUT = "/scratch/cgao304/dev/agentic/coda/artifacts/bundles"
 FPS = 20.0
 
 

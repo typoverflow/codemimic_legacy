@@ -9,7 +9,7 @@ We stream each tar (never storing it on disk) and extract ONLY members under
 `extras/`, skipping the mp4/parquet payload we already have locally.
 
 Usage (prep env):
-    python -m catp.data.download_extras [--only-prefix PREFIX] [--limit N]
+    python -m coda.data.download_extras [--only-prefix PREFIX] [--limit N]
 
 Output layout:
     <out>/<source_prefix>/dataset_meta.json
@@ -27,11 +27,11 @@ import tarfile
 
 import requests
 
-from catp.data import v3_reader
+from coda.data import v3_reader
 
-DEFAULT_OUT = "/scratch/cgao304/dev/agentic/catp/artifacts/robocasa365_extras"
+DEFAULT_OUT = "/scratch/cgao304/dev/agentic/coda/artifacts/robocasa365_extras"
 BOX_LINKS_PATH = (
-    "/data/cgao304/dev/agentic/catp/third_party/robocasa/robocasa/models/assets/"
+    "/data/cgao304/dev/agentic/coda/third_party/robocasa/robocasa/models/assets/"
     "box_links/box_links_ds.json"
 )
 

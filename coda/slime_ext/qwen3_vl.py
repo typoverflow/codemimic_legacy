@@ -16,7 +16,7 @@ This module supplies the missing pieces, entirely outside the slime tree:
      mirrors transformers' Qwen3VLTextModel.forward).
 
 Wire with (in the launch script, after sourcing scripts/models/qwen3-8B.sh):
-    MODEL_ARGS+=(--spec catp.slime_ext.qwen3_vl get_qwen3_vl_model_provider)
+    MODEL_ARGS+=(--spec coda.slime_ext.qwen3_vl get_qwen3_vl_model_provider)
 
 Constraints: packed sequences required (like the qwen3.5 plugin); deepstack
 injection requires context-parallel-size 1 and no sequence-parallel (run TP=1
@@ -94,7 +94,7 @@ def register() -> None:
     # model nests the LM under `language_model.`, so at TP>1 the vocab-padded
     # embedding (151936 -> 152064) would reach sglang unsliced and crash its
     # weight loader. Patch the module-level binding convert_to_hf() uses.
-    if not getattr(megatron_to_hf, "_catp_vocab_unpad_patched", False):
+    if not getattr(megatron_to_hf, "_coda_vocab_unpad_patched", False):
         def _remove_padding_vl(name, param, vocab_size):
             stripped = name
             while stripped.startswith("module."):
@@ -105,7 +105,7 @@ def register() -> None:
             return param
 
         megatron_to_hf.remove_padding = _remove_padding_vl
-        megatron_to_hf._catp_vocab_unpad_patched = True
+        megatron_to_hf._coda_vocab_unpad_patched = True
 
 
 # --------------------------------------------------------------------------- #

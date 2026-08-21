@@ -1,4 +1,4 @@
-# CATP build log
+# CODA build log
 
 What has been built so far, how it fits together, and how to run it.
 (High-level goals and milestone tracking live in `PLAN.md`; this file is the
@@ -20,7 +20,7 @@ tasks, in `data/`).
 ## Repository layout
 
 ```
-catp/                      project package (all our code — the submodules are unmodified)
+coda/                      project package (all our code — the submodules are unmodified)
 ├── data/                  dataset preparation (runs in the `prep` env)
 │   ├── v3_reader.py       reads the LeRobot-v3 mirror with pyarrow+pyav only (no lerobot)
 │   ├── download_extras.py streams RoboCasa365 Box tars, extracts ONLY extras/ (reset data)
@@ -41,7 +41,7 @@ catp/                      project package (all our code — the submodules are 
 │   ├── build_dataset.py   train/eval parquet for slime --prompt-data (<image> placeholders)
 │   ├── reward_rm.py       slime --custom-rm-path: extract code -> POST sim service -> reward
 │   ├── config.yaml        slime --custom-config-path (sim URL, timeouts)
-│   └── run_catp_grpo.sh   GRPO launch script (adapted from slime's geo3k example)
+│   └── run_coda_grpo.sh   GRPO launch script (adapted from slime's geo3k example)
 ├── slime_ext/
 │   └── qwen3_vl.py        NATIVE Qwen3-VL training support for slime (see below)
 └── eval/
@@ -73,7 +73,7 @@ Dependency conflicts force isolation (robocasa hard-pins `mujoco==3.3.1`,
    Create with `scripts/setup_sim_env.sh`.
 2. **prep** — `envs/prep` (uv, py3.12): pyarrow/pandas/pyav/httpx. Reads the v3
    mirror directly; no lerobot needed anywhere at runtime.
-3. **train** — docker `slimerl/slime:latest` as container `catp-train`
+3. **train** — docker `slimerl/slime:latest` as container `coda-train`
    (`--network host --ipc host --shm-size 32g --ulimit nofile=1048576:1048576`
    -v /data -v /scratch; slime installed editable from the submodule + httpx).
    **Do not `pip install -U transformers`** (see gotchas).
@@ -82,27 +82,27 @@ Dependency conflicts force isolation (robocasa hard-pins `mujoco==3.3.1`,
 
 ```bash
 # sim reward service (host, survives session restarts)
-MUJOCO_GL=egl setsid nohup envs/sim/bin/python -m catp.sim.server \
+MUJOCO_GL=egl setsid nohup envs/sim/bin/python -m coda.sim.server \
     --workers 8 --port 8100 > outputs/sim_server.log 2>&1 < /dev/null &
 curl -s localhost:8100/health
 
 # data prep (idempotent; already done for all 7356 episodes)
-envs/prep/bin/python -m catp.data.download_extras
-envs/prep/bin/python -m catp.data.build_index
-envs/prep/bin/python -m catp.data.build_bundles --workers 12
-envs/prep/bin/python -m catp.rl.build_dataset --tasks CloseDrawer,CloseMicrowave,CloseCabinet,TurnOnMicrowave,OpenDrawer
+envs/prep/bin/python -m coda.data.download_extras
+envs/prep/bin/python -m coda.data.build_index
+envs/prep/bin/python -m coda.data.build_bundles --workers 12
+envs/prep/bin/python -m coda.rl.build_dataset --tasks CloseDrawer,CloseMicrowave,CloseCabinet,TurnOnMicrowave,OpenDrawer
 
 # verification suites
-MUJOCO_GL=egl envs/sim/bin/python -m catp.eval.replay_check --per-task 2
-envs/sim/bin/python -m catp.eval.service_check --episodes ep00636,ep06718,ep01065
+MUJOCO_GL=egl envs/sim/bin/python -m coda.eval.replay_check --per-task 2
+envs/sim/bin/python -m coda.eval.service_check --episodes ep00636,ep06718,ep01065
 envs/prep/bin/python tests/test_reward_rm.py
 
 # frozen-model baseline (serve any VLM with sglang, then:)
-envs/prep/bin/python -m catp.eval.offline_eval --n-episodes 10 --k 4 --tasks ...
+envs/prep/bin/python -m coda.eval.offline_eval --n-episodes 10 --k 4 --tasks ...
 
 # GRPO training (sim service must be up)
-docker exec -d catp-train bash -c \
-  "bash /data/cgao304/dev/agentic/catp/catp/rl/run_catp_grpo.sh > /scratch/cgao304/dev/agentic/catp/outputs/grpo_smoke.log 2>&1"
+docker exec -d coda-train bash -c \
+  "bash /data/cgao304/dev/agentic/coda/coda/rl/run_coda_grpo.sh > /scratch/cgao304/dev/agentic/coda/outputs/grpo_smoke.log 2>&1"
 ```
 
 ## Milestones completed (all on 2026-08-20)
@@ -136,7 +136,7 @@ docker exec -d catp-train bash -c \
   reward variance → **GO** for RL (dense signal exists; SFT cold-start likely
   valuable later given 0% success).
 - **M4 — slime GRPO end-to-end on Qwen3-VL-8B.** Because slime only natively
-  trains Qwen3.5-VL, `catp/slime_ext/qwen3_vl.py` adds Qwen3-VL support
+  trains Qwen3.5-VL, `coda/slime_ext/qwen3_vl.py` adds Qwen3-VL support
   entirely outside the submodule: HF→Megatron weight loader (registered into
   slime's table at `--spec` import), model provider (Megatron dense Qwen3-8B
   tower + replicated HF ViT), Qwen3-VL's interleaved MRoPE (reuses the Qwen3.5
@@ -167,7 +167,7 @@ docker exec -d catp-train bash -c \
   identity is kept only for env construction.
 - **Single-turn GRPO first**; multi-turn execute→feedback→revise is phase 2.
 - **Forks stay clean**: both submodules are byte-identical to upstream; all
-  extensions live in `catp/` and hook in via import-path arguments
+  extensions live in `coda/` and hook in via import-path arguments
   (`--custom-rm-path`, `--spec`, `--custom-config-path`) plus two runtime
   registry patches applied on import (loader table, vocab unpadder).
 
@@ -186,7 +186,7 @@ docker exec -d catp-train bash -c \
 4. **Vocab padding at TP>1**: Megatron pads vocab 151936→152064 at TP=2;
    slime's export unpadder only matches un-prefixed param names, so our
    `language_model.`-nested embedding reached sglang unsliced (assertion in its
-   weight loader). Patched via `catp.slime_ext.qwen3_vl.register()`.
+   weight loader). Patched via `coda.slime_ext.qwen3_vl.register()`.
 5. **Deepstack constraints**: injection requires CP=1 and NO sequence-parallel;
    plain TP is fine (TP=2 halves optimizer memory and shards logits — this is
    what fixed the train-step OOMs, together with `--use-dynamic-batch-size
@@ -198,7 +198,7 @@ docker exec -d catp-train bash -c \
    before every cached-scene reuse.
 7. **Action ordering**: the LeRobot `action` column and robosuite's
    `env.step` use different 12-dim orderings — always convert via
-   `catp.sim.action_order` (validated by the GT-replay probe scoring ≈ 1.0).
+   `coda.sim.action_order` (validated by the GT-replay probe scoring ≈ 1.0).
 8. **Robosuite images are vertically flipped** — `obs_api` un-flips.
 9. **sglang rejects `n>1` with image inputs** — use k parallel n=1 requests
    (prefix cache makes them cheap).
@@ -207,7 +207,7 @@ docker exec -d catp-train bash -c \
 
 ## Current state / next steps (M5)
 
-Running services: sim reward service (host, :8100), `catp-train` container.
+Running services: sim reward service (host, :8100), `coda-train` container.
 The 20-step smoke run validated mechanics and showed a real learning signal;
 next: scale to all 65 tasks with a curriculum ordered by baseline reward,
 longer runs at higher lr with wandb (`WANDB_API_KEY` enables it in the launch

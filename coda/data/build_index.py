@@ -5,7 +5,7 @@ no task-level differentiation for training). Task name / horizon are kept only
 because the simulator needs them to construct the env and bound rollouts.
 
 Usage (prep env):
-    python -m catp.data.build_index [--out PATH]
+    python -m coda.data.build_index [--out PATH]
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ import os
 
 import pandas as pd
 
-from catp.data import v3_reader
+from coda.data import v3_reader
 
-DEFAULT_EXTRAS_ROOT = "/scratch/cgao304/dev/agentic/catp/artifacts/robocasa365_extras"
-DEFAULT_OUT = "/scratch/cgao304/dev/agentic/catp/artifacts/index.parquet"
+DEFAULT_EXTRAS_ROOT = "/scratch/cgao304/dev/agentic/coda/artifacts/robocasa365_extras"
+DEFAULT_OUT = "/scratch/cgao304/dev/agentic/coda/artifacts/index.parquet"
 
 # horizons from robocasa's dataset registry are looked up at sim time; here we
 # record episode length so the sim can bound rollouts at 1.25x demo length too.

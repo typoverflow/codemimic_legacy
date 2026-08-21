@@ -19,8 +19,8 @@ import numpy as np
 import pandas as pd
 
 V3_ROOT = os.environ.get(
-    "CATP_V3_ROOT",
-    "/data/cgao304/dev/agentic/catp/data/robocasa365-pretrain-atomic",
+    "CODA_V3_ROOT",
+    "/data/cgao304/dev/agentic/coda/data/robocasa365-pretrain-atomic",
 )
 
 CAMERA_KEYS = [

@@ -1,7 +1,0 @@
-# Custom config for slime (--custom-config-path): keys become attributes on args.
-catp_sim_url: "http://127.0.0.1:8100"
-catp_sim_request_timeout: 660.0
-catp_max_steps_factor: 1.25
-catp_call_timeout_s: 2.0
-catp_total_timeout_s: 300.0
-catp_format_penalty: 0.0

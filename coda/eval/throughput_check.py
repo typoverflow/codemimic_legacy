@@ -5,7 +5,7 @@ Group affinity means candidates of one episode serialize on one worker after a
 single scene load; distinct episodes run in parallel.
 
 Usage:
-    envs/sim/bin/python -m catp.eval.throughput_check --n-episodes 32 --group-size 8
+    envs/sim/bin/python -m coda.eval.throughput_check --n-episodes 32 --group-size 8
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import asyncio
 import random
 import time
 
-from catp.sim import client, episode_store
+from coda.sim import client, episode_store
 
 ZERO_POLICY = "def policy(obs):\n    return np.zeros(12)\n"
 

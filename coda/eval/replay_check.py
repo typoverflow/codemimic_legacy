@@ -8,7 +8,7 @@ For sampled episodes:
       never depends on replay determinism).
 
 Usage:
-    MUJOCO_GL=egl envs/sim/bin/python -m catp.eval.replay_check --per-task 2 [--tasks CloseDrawer,...]
+    MUJOCO_GL=egl envs/sim/bin/python -m coda.eval.replay_check --per-task 2 [--tasks CloseDrawer,...]
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import traceback
 
 import numpy as np
 
-from catp.sim import episode_store, reset as R
+from coda.sim import episode_store, reset as R
 
 
 def check_episode(env, bundle) -> dict:
@@ -58,7 +58,7 @@ def main() -> None:
     ap.add_argument("--per-task", type=int, default=2)
     ap.add_argument("--tasks", default=None, help="comma-separated task filter")
     ap.add_argument("--use-camera-obs", action="store_true", help="also render cameras during replay")
-    ap.add_argument("--out", default="/scratch/cgao304/dev/agentic/catp/artifacts/replay_check.jsonl")
+    ap.add_argument("--out", default="/scratch/cgao304/dev/agentic/coda/artifacts/replay_check.jsonl")
     ap.add_argument("--shard", default=None, help="i/n: process only the i-th of n task shards")
     args = ap.parse_args()
     if args.shard:
