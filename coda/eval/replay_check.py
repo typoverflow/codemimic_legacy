@@ -21,7 +21,8 @@ import traceback
 
 import numpy as np
 
-from coda.sim import episode_store, reset as R
+from coda import episode_store
+from coda.sim import reset as R
 
 
 def check_episode(env, bundle) -> dict:
@@ -67,7 +68,7 @@ def main() -> None:
 
     by_task: dict[str, list[str]] = collections.defaultdict(list)
     for uid in episode_store.list_uids():
-        by_task[uid_task(uid)].append(uid)
+        by_task[episode_store.uid_task(uid)].append(uid)
 
     task_filter = set(args.tasks.split(",")) if args.tasks else None
     results, failures = [], []
@@ -79,7 +80,7 @@ def main() -> None:
                 continue
             env = None
             for uid in by_task[task][: args.per_task]:
-                bundle = episode_store.load_bundle(uid)
+                bundle = episode_store.load_episode(uid)
                 try:
                     if env is None:
                         env = R.create_env_for_bundle(bundle, use_camera_obs=args.use_camera_obs)
@@ -101,12 +102,6 @@ def main() -> None:
         rps = np.mean([r["replay_success"] for r in results])
         print(f"\n=== {n} episodes | final_state_success {fss:.1%} | replay_success {rps:.1%} "
               f"| failures {len(failures)} ===")
-
-
-def uid_task(uid: str) -> str:
-    import os
-    d = episode_store._uid_to_dir(episode_store.DEFAULT_BUNDLES_ROOT)[uid]
-    return os.path.basename(os.path.dirname(d))
 
 
 if __name__ == "__main__":

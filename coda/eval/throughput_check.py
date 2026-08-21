@@ -15,7 +15,8 @@ import asyncio
 import random
 import time
 
-from coda.sim import client, episode_store
+from coda import episode_store
+from coda.sim import client
 
 ZERO_POLICY = "def policy(obs):\n    return np.zeros(12)\n"
 

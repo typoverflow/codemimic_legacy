@@ -21,14 +21,14 @@ tasks, in `data/`).
 
 ```
 coda/                      project package (all our code — the submodules are unmodified)
+├── episode_store.py       loader for the unified per-episode store (stdlib+numpy only)
 ├── data/                  dataset preparation (runs in the `prep` env)
 │   ├── v3_reader.py       reads the LeRobot-v3 mirror with pyarrow+pyav only (no lerobot)
 │   ├── download_extras.py streams RoboCasa365 Box tars, extracts ONLY extras/ (reset data)
-│   ├── build_index.py     joins v3 episodes ↔ extras -> artifacts/index.parquet
-│   └── build_bundles.py   per-episode self-contained bundles (GT actions + prompt frames)
+│   ├── build_store.py     builds artifacts/episodes/ from the v3 mirror + extras (+ --verify)
+│   └── frame_decode.py    prompt-frame sampling from the store's per-episode clips (pyav)
 ├── sim/                   simulator reward service (runs in the `sim` env)
 │   ├── action_order.py    LeRobot [base4,mode1,pos3,aa3,grip1] ↔ robosuite [pos3,rot3,grip1,base4,mode1]
-│   ├── episode_store.py   bundle loader (json/npz/gzip only)
 │   ├── reset.py           exact reset-to-demo recipe + fixture Python-state snapshot/restore
 │   ├── obs_api.py         the obs dict generated code receives (proprio + 3 upright RGB images)
 │   ├── executor.py        sandboxed exec of generated code (numpy/cv2/math, per-call timeouts)
@@ -54,10 +54,15 @@ scripts/setup_sim_env.sh   creates envs/sim (robocasa + robosuite + service deps
 tests/test_reward_rm.py    CPU contract test for the custom RM (mocked sim + samples)
 third_party/{slime,robocasa}  submodules (both byte-identical to upstream)
 third_party/robosuite      source clone (robocasa requires master; gitignored)
-data -> /scratch/.../toolvla/data   the LeRobot-v3 mirror (symlink)
+data -> /scratch/.../toolvla/data   the LeRobot-v3 mirror (symlink; prep-time source ONLY)
 artifacts/                 generated data (gitignored):
-    index.parquet, bundles/ (7356), robocasa365_extras/ (1.6 GB),
-    rl_data/{train,eval}.parquet, replay_check.jsonl, offline_eval.jsonl
+    episodes/              THE unified per-episode store (8.2 GB, 7356 episodes):
+        manifest.parquet   enumeration cache (uid, task, instruction, length)
+        <Task>/<uid>/      episode.json (metadata + env_kwargs snapshot; written last =
+                           completeness marker) · episode.npz (states + GT actions both
+                           orderings) · ep_meta.json · model.xml.gz ·
+                           frames/<cam>_{first,last}.jpg · videos/<cam>.mp4 (3 cams)
+    rl_data/{train,eval}.parquet + frames/, replay_check.jsonl, offline_eval.jsonl
 outputs/                   run logs (gitignored): grpo_smoke.log, sim_server.log, ...
 models/                    Qwen3-VL-8B-Instruct (17 GB), Qwen3.5-35B-A3B (67 GB)
 envs/                      uv venvs: sim (py3.11, robocasa pins), prep (pyarrow/pyav)
@@ -87,9 +92,9 @@ MUJOCO_GL=egl setsid nohup envs/sim/bin/python -m coda.sim.server \
 curl -s localhost:8100/health
 
 # data prep (idempotent; already done for all 7356 episodes)
-envs/prep/bin/python -m coda.data.download_extras
-envs/prep/bin/python -m coda.data.build_index
-envs/prep/bin/python -m coda.data.build_bundles --workers 12
+envs/prep/bin/python -m coda.data.download_extras   # extras cache (only for rebuilds from scratch)
+envs/prep/bin/python -m coda.data.build_store --workers 12
+envs/prep/bin/python -m coda.data.build_store --verify
 envs/prep/bin/python -m coda.rl.build_dataset --tasks CloseDrawer,CloseMicrowave,CloseCabinet,TurnOnMicrowave,OpenDrawer
 
 # verification suites
@@ -165,6 +170,15 @@ docker exec -d coda-train bash -c \
   recorded `states[-1]`, never a replay product.
 - **Every episode is an independent training sample** (user decision) — task
   identity is kept only for env construction.
+- **Unified per-episode store** (user decision, 2026-08-21): all runtime data
+  lives in `artifacts/episodes/` — one directory per episode, loaded solely
+  via `coda.episode_store`. The LeRobot-v3 mirror is a prep-time source ONLY
+  (research: v3 cannot represent per-episode blobs / variable-D states, and
+  its shared-chunk layout is wrong for RL's random per-episode access;
+  robomimic/RoboCasa/GR00T all keep sim-reset data episode-native). Low-dim
+  arrays packed in `episode.npz`; first/last stills + full per-episode clips
+  kept per camera; prompt frames are decoded from the clips at dataset-build
+  time.
 - **Single-turn GRPO first**; multi-turn execute→feedback→revise is phase 2.
 - **Forks stay clean**: both submodules are byte-identical to upstream; all
   extensions live in `coda/` and hook in via import-path arguments
@@ -204,6 +218,12 @@ docker exec -d coda-train bash -c \
    (prefix cache makes them cheap).
 10. **The kitchen scene XML must come from the demo** (`model.xml.gz` +
     `states[0]`): `ep_meta` alone re-samples object placements.
+11. **Episode boundaries in the v3 shared mp4s are exclusive** (`[from_ts,
+    to_ts)`): sampling a frame at exactly `t = duration` lands on the NEXT
+    episode's first frame. The old bundle builder had this off-by-one — the
+    6th prompt frame of nearly every M1 bundle was a different episode's
+    scene (M3/M4 ran with it). The unified store cuts per-episode clips, so
+    out-of-episode reads are impossible now.
 
 ## Current state / next steps (M5)
 

@@ -20,14 +20,15 @@ import time
 import traceback
 
 
-def worker_main(conn, worker_id: int, num_gpus: int, bundles_root: str, reward_cfg: dict) -> None:
+def worker_main(conn, worker_id: int, num_gpus: int, episodes_root: str, reward_cfg: dict) -> None:
     os.environ.setdefault("MUJOCO_GL", "egl")
     if num_gpus > 0:
         os.environ["MUJOCO_EGL_DEVICE_ID"] = str(worker_id % num_gpus)
 
     import numpy as np  # noqa: PLC0415
 
-    from coda.sim import episode_store, reset as R  # noqa: PLC0415
+    from coda import episode_store  # noqa: PLC0415
+    from coda.sim import reset as R  # noqa: PLC0415
     from coda.sim.executor import run_policy_code  # noqa: PLC0415
     from coda.sim.reward import RewardConfig, compute_reward  # noqa: PLC0415
 
@@ -51,7 +52,7 @@ def worker_main(conn, worker_id: int, num_gpus: int, bundles_root: str, reward_c
 
     def evaluate(job: dict) -> dict:
         t0 = time.time()
-        bundle = episode_store.load_bundle(job["episode_uid"], bundles_root)
+        bundle = episode_store.load_episode(job["episode_uid"], episodes_root)
         env = get_env(bundle)
         t_env = time.time()
         if loaded_uid.get(bundle.env_name) != bundle.episode_uid:

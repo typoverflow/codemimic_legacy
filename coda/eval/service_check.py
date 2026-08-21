@@ -23,7 +23,8 @@ import time
 
 import numpy as np
 
-from coda.sim import client, episode_store
+from coda import episode_store
+from coda.sim import client
 
 REPLAY_TEMPLATE = """
 GT = np.array({actions})
@@ -58,7 +59,7 @@ def policy(obs):
 
 
 def make_probes(uid: str) -> dict[str, str]:
-    bundle = episode_store.load_bundle(uid)
+    bundle = episode_store.load_episode(uid)
     acts = np.round(bundle.gt_actions_lerobot, 5).tolist()
     return {
         "replay": REPLAY_TEMPLATE.format(actions=json.dumps(acts)),

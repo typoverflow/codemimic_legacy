@@ -19,17 +19,15 @@ import time
 import numpy as np
 import pandas as pd
 
+from coda import episode_store
 from coda.rl.prompts import build_messages, extract_code
 from coda.sim import client as sim_client
 
-INDEX = "/scratch/cgao304/dev/agentic/coda/artifacts/index.parquet"
-BUNDLES = "/scratch/cgao304/dev/agentic/coda/artifacts/bundles"
 
-
-async def generate_codes(args, bundle_dir: str, k: int) -> list[str | None]:
+async def generate_codes(args, episode_dir: str, k: int) -> list[str | None]:
     import httpx
 
-    messages = build_messages(bundle_dir)
+    messages = build_messages(episode_dir)
     # sglang rejects n>1 alongside image inputs -> k parallel n=1 requests
     # (radix/prefix cache makes the shared prompt nearly free after the first).
     payload = dict(
@@ -46,7 +44,8 @@ async def generate_codes(args, bundle_dir: str, k: int) -> list[str | None]:
 
 
 async def run(args) -> None:
-    df = pd.read_parquet(INDEX)
+    root = episode_store.DEFAULT_EPISODES_ROOT
+    df = pd.read_parquet(f"{root}/manifest.parquet")
     if args.tasks:
         df = df[df.task.isin(args.tasks.split(","))]
     rng = np.random.default_rng(0)
@@ -63,10 +62,10 @@ async def run(args) -> None:
     rows = []
 
     async def eval_episode(row) -> None:
-        bundle_dir = f"{BUNDLES}/{row.task}/{row.episode_uid}"
+        episode_dir = f"{root}/{row.task}/{row.episode_uid}"
         async with sem_llm:
             try:
-                codes = await generate_codes(args, bundle_dir, args.k)
+                codes = await generate_codes(args, episode_dir, args.k)
             except Exception as e:  # noqa: BLE001
                 print(f"{row.episode_uid} LLM FAILED: {e!r}", flush=True)
                 return

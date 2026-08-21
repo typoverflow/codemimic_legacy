@@ -60,8 +60,9 @@ See BUILD.md for the authoritative, up-to-date layout and run commands.
 
 ```
 coda/
-├── data/      v3_reader.py · download_extras.py · build_index.py · build_bundles.py
-├── sim/       episode_store.py · action_order.py · reset.py · obs_api.py ·
+├── episode_store.py  unified per-episode store loader (single runtime source of truth)
+├── data/      v3_reader.py · download_extras.py · build_store.py · frame_decode.py
+├── sim/       action_order.py · reset.py · obs_api.py ·
 │              executor.py · reward.py · worker.py · server.py · client.py
 ├── rl/        prompts.py · build_dataset.py · reward_rm.py · config.yaml · run_coda_grpo.sh
 ├── slime_ext/ qwen3_vl.py (native Qwen3-VL training support for slime)

@@ -66,29 +66,41 @@ Write the python code block implementing policy(obs) and terminate(obs) so that 
 from the demo's initial state reproduces this demonstration."""
 
 
-def image_to_data_uri(path: str) -> str:
-    with open(path, "rb") as f:
-        return "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
+K_AGENTVIEW_FRAMES = 6
 
 
-def build_messages(bundle_dir: str) -> list[dict]:
-    """OpenAI chat-completions style messages with interleaved images."""
-    with open(os.path.join(bundle_dir, "bundle.json")) as f:
+def image_to_data_uri(img) -> str:
+    """HWC uint8 RGB array -> jpeg data URI."""
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, format="JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def build_messages(episode_dir: str) -> list[dict]:
+    """OpenAI chat-completions style messages with interleaved images.
+
+    Frames are decoded from the episode's per-episode video clips (prep env)."""
+    from coda.data.frame_decode import prompt_frames
+
+    with open(os.path.join(episode_dir, "episode.json")) as f:
         meta = json.load(f)
-    frames = [os.path.join(bundle_dir, "frames", n) for n in meta["frame_files"]]
-    n_agent = sum(1 for n in meta["frame_files"] if n.startswith("agentview"))
+    images, _ = prompt_frames(episode_dir, meta["length"], meta["fps"], k=K_AGENTVIEW_FRAMES)
 
     text = USER_TEMPLATE.format(
         instruction=meta["instruction"],
         length=meta["length"],
         seconds=meta["length"] / meta["fps"],
-        n_frames=n_agent,
+        n_frames=K_AGENTVIEW_FRAMES,
         frame_tokens="",
     ).strip()
 
     content: list[dict] = [{"type": "text", "text": text}]
     content += [
-        {"type": "image_url", "image_url": {"url": image_to_data_uri(p)}} for p in frames
+        {"type": "image_url", "image_url": {"url": image_to_data_uri(img)}} for img in images
     ]
     return [
         {"role": "system", "content": SYSTEM_PROMPT},

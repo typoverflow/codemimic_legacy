@@ -3,7 +3,9 @@
 Columns:
     problem: full prompt text with one `<image>` placeholder per frame
              (slime splits on the placeholders and interleaves the images)
-    images:  list of absolute frame paths (loader accepts paths)
+    images:  list of absolute frame paths (loader accepts paths; frames are
+             decoded from the store's per-episode clips and materialized
+             under <out-dir>/frames/<episode_uid>/)
     label:   episode_uid — routed to sample.label, which the custom RM uses
              to address the sim reward service
 
@@ -21,25 +23,29 @@ import os
 
 import pandas as pd
 
-from coda.rl.prompts import SYSTEM_PROMPT, USER_TEMPLATE
+from coda import episode_store
+from coda.data.frame_decode import prompt_frames
+from coda.rl.prompts import K_AGENTVIEW_FRAMES, SYSTEM_PROMPT, USER_TEMPLATE
 
-INDEX = "/scratch/cgao304/dev/agentic/coda/artifacts/index.parquet"
-BUNDLES = "/scratch/cgao304/dev/agentic/coda/artifacts/bundles"
 
+def build_problem(episode_dir: str, frames_out: str) -> tuple[str, list[str]]:
+    from PIL import Image
 
-def build_problem(bundle_dir: str) -> tuple[str, list[str]] | None:
-    meta_path = os.path.join(bundle_dir, "bundle.json")
-    if not os.path.exists(meta_path):
-        return None
-    with open(meta_path) as f:
+    with open(os.path.join(episode_dir, "episode.json")) as f:
         meta = json.load(f)
-    frames = [os.path.join(bundle_dir, "frames", n) for n in meta["frame_files"]]
-    n_agent = sum(1 for n in meta["frame_files"] if n.startswith("agentview"))
+    images, names = prompt_frames(episode_dir, meta["length"], meta["fps"], k=K_AGENTVIEW_FRAMES)
+    os.makedirs(frames_out, exist_ok=True)
+    frames = []
+    for img, name in zip(images, names):
+        path = os.path.join(frames_out, name)
+        if not os.path.exists(path):
+            Image.fromarray(img).save(path, quality=90)
+        frames.append(path)
     user = USER_TEMPLATE.format(
         instruction=meta["instruction"],
         length=meta["length"],
         seconds=meta["length"] / meta["fps"],
-        n_frames=n_agent,
+        n_frames=K_AGENTVIEW_FRAMES,
         frame_tokens="<image>" * len(frames),
     ).strip()
     # single user turn: system content prepended (slime's loader applies the
@@ -54,16 +60,17 @@ def main() -> None:
     ap.add_argument("--out-dir", default="/scratch/cgao304/dev/agentic/coda/artifacts/rl_data")
     args = ap.parse_args()
 
-    df = pd.read_parquet(INDEX)
+    root = episode_store.DEFAULT_EPISODES_ROOT
+    df = pd.read_parquet(os.path.join(root, "manifest.parquet"))
     if args.tasks:
         df = df[df.task.isin(args.tasks.split(","))]
 
     rows = []
     for r in df.itertuples():
-        built = build_problem(f"{BUNDLES}/{r.task}/{r.episode_uid}")
-        if built is None:
-            continue
-        problem, frames = built
+        problem, frames = build_problem(
+            os.path.join(root, r.task, r.episode_uid),
+            os.path.join(args.out_dir, "frames", r.episode_uid),
+        )
         rows.append(dict(problem=problem, images=frames, label=r.episode_uid, task=r.task))
     out = pd.DataFrame(rows)
 

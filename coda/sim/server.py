@@ -20,7 +20,7 @@ import time
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from coda.sim import episode_store
+from coda import episode_store
 from coda.sim.worker import worker_main
 
 app = FastAPI(title="coda sim reward service")
@@ -48,7 +48,7 @@ class WorkerHandle:
         self.conn, child = ctx.Pipe()
         self.proc = ctx.Process(
             target=worker_main,
-            args=(child, self.worker_id, self.args.num_gpus, self.args.bundles_root, {}),
+            args=(child, self.worker_id, self.args.num_gpus, self.args.episodes_root, {}),
             daemon=True,
         )
         self.proc.start()
@@ -103,7 +103,7 @@ async def health() -> dict:
         workers=len(workers),
         alive=sum(w.proc.is_alive() for w in workers),
         n_requests=STATE.get("n_requests", 0),
-        n_episodes=len(episode_store.list_uids(STATE["args"].bundles_root)),
+        n_episodes=len(episode_store.list_uids(STATE["args"].episodes_root)),
     )
 
 
@@ -112,7 +112,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--port", type=int, default=8100)
     ap.add_argument("--num-gpus", type=int, default=8)
-    ap.add_argument("--bundles-root", default=episode_store.DEFAULT_BUNDLES_ROOT)
+    ap.add_argument("--episodes-root", default=episode_store.DEFAULT_EPISODES_ROOT)
     ap.add_argument("--max-evals-per-worker", type=int, default=200)
     args = ap.parse_args()
 
