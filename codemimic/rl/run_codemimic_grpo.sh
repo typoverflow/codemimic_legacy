@@ -1,32 +1,32 @@
 #!/bin/bash
-# CODA single-turn GRPO launch (adapted from slime's geo3k_vlm example).
-# Run INSIDE the slime docker container (coda-train), cwd = slime repo root:
-#   docker exec coda-train bash /data/cgao304/dev/agentic/coda/coda/rl/run_coda_grpo.sh
+# CodeMimic single-turn GRPO launch (adapted from slime's geo3k_vlm example).
+# Run INSIDE the slime docker container (codemimic-train), cwd = slime repo root:
+#   docker exec codemimic-train bash /data/cgao304/dev/agentic/coda/codemimic/rl/run_codemimic_grpo.sh
 #
 # Requires on the host: sim reward service on 127.0.0.1:8100 (the container
 # runs with --network host), and rl_data parquets built for the target tasks.
 #
 # Scale via env vars (defaults = the M4 smoke configuration):
-#   CODA_NUM_ROLLOUT   total rollout steps            (smoke 20; full ~400)
-#   CODA_ROLLOUT_BS    episodes per step              (smoke 8;  full 32)
-#   CODA_N_SAMPLES     GRPO samples per episode       (smoke 4;  full 8)
-#   CODA_EVAL_INTERVAL rollouts between evals         (smoke 10; full 20)
-#   CODA_SAVE_DIR      if set, save Megatron ckpts there
-#   CODA_SAVE_INTERVAL rollouts between ckpts         (default 50)
-#   CODA_RUN_NAME      wandb group                    (default qwen3-vl-8b)
+#   CodeMimic_NUM_ROLLOUT   total rollout steps            (smoke 20; full ~400)
+#   CodeMimic_ROLLOUT_BS    episodes per step              (smoke 8;  full 32)
+#   CodeMimic_N_SAMPLES     GRPO samples per episode       (smoke 4;  full 8)
+#   CodeMimic_EVAL_INTERVAL rollouts between evals         (smoke 10; full 20)
+#   CodeMimic_SAVE_DIR      if set, save Megatron ckpts there
+#   CodeMimic_SAVE_INTERVAL rollouts between ckpts         (default 50)
+#   CodeMimic_RUN_NAME      wandb group                    (default qwen3-vl-8b)
 
 set -ex
 
-NUM_ROLLOUT=${CODA_NUM_ROLLOUT:-20}
-ROLLOUT_BS=${CODA_ROLLOUT_BS:-8}
-N_SAMPLES=${CODA_N_SAMPLES:-4}
-EVAL_INTERVAL=${CODA_EVAL_INTERVAL:-10}
+NUM_ROLLOUT=${CodeMimic_NUM_ROLLOUT:-20}
+ROLLOUT_BS=${CodeMimic_ROLLOUT_BS:-8}
+N_SAMPLES=${CodeMimic_N_SAMPLES:-4}
+EVAL_INTERVAL=${CodeMimic_EVAL_INTERVAL:-10}
 GLOBAL_BS=$((ROLLOUT_BS * N_SAMPLES))
 OVER_SAMPLING_BS=$((ROLLOUT_BS * 3 / 2))
-RUN_NAME=${CODA_RUN_NAME:-qwen3-vl-8b}
+RUN_NAME=${CodeMimic_RUN_NAME:-qwen3-vl-8b}
 
-CODA_DIR="/data/cgao304/dev/agentic/coda"
-SLIME_DIR="${CODA_DIR}/third_party/slime"
+CodeMimic_DIR="/data/cgao304/dev/agentic/coda"
+SLIME_DIR="${CodeMimic_DIR}/third_party/slime"
 MODEL_DIR="/scratch/cgao304/dev/agentic/coda/models/Qwen3-VL-8B-Instruct"
 DATA_DIR="/scratch/cgao304/dev/agentic/coda/artifacts/rl_data"
 NUM_GPUS=8
@@ -36,7 +36,7 @@ cd "${SLIME_DIR}"
 # transformers 5.15 ships a `qwen3_asr` config that collides with the image's
 # sglang registering the same name (crash on import). Stock 5.12.1 supports
 # Qwen3.5 fine.
-pip install httpx  # for coda.sim.client
+pip install httpx  # for codemimic.sim.client
 
 # Cleanup previous runs
 pkill -9 sglang || true
@@ -68,12 +68,12 @@ ROLLOUT_ARGS=(
    --label-key label
    --apply-chat-template
    --rollout-shuffle
-   --custom-rm-path coda.rl.reward_rm.custom_rm
-   --custom-config-path ${CODA_DIR}/coda/rl/config.yaml
+   --custom-rm-path codemimic.rl.reward_rm.custom_rm
+   --custom-config-path ${CodeMimic_DIR}/codemimic/rl/config.yaml
    # sim-stat aggregation to wandb (rollout/sim/* and eval/*/sim/*); both hooks
    # return False so slime's default rollout/eval/perf logging still runs
-   --custom-rollout-log-function-path coda.rl.wandb_log.log_rollout
-   --custom-eval-rollout-log-function-path coda.rl.wandb_log.log_eval
+   --custom-rollout-log-function-path codemimic.rl.wandb_log.log_rollout
+   --custom-eval-rollout-log-function-path codemimic.rl.wandb_log.log_eval
    --dynamic-sampling-filter-path slime.rollout.filter_hub.dynamic_sampling_filters.check_reward_nonzero_std
    --over-sampling-batch-size ${OVER_SAMPLING_BS}
    --num-rollout ${NUM_ROLLOUT}
@@ -84,10 +84,10 @@ ROLLOUT_ARGS=(
    --global-batch-size ${GLOBAL_BS}
 )
 
-if [ -n "$CODA_SAVE_DIR" ]; then
+if [ -n "$CodeMimic_SAVE_DIR" ]; then
    CKPT_SAVE_ARGS=(
-      --save ${CODA_SAVE_DIR}
-      --save-interval ${CODA_SAVE_INTERVAL:-50}
+      --save ${CodeMimic_SAVE_DIR}
+      --save-interval ${CodeMimic_SAVE_INTERVAL:-50}
    )
 else
    CKPT_SAVE_ARGS=()
@@ -97,7 +97,7 @@ MULTIMODAL_KEYS='{"image": "images"}'
 
 EVAL_ARGS=(
    --eval-interval ${EVAL_INTERVAL}
-   --eval-prompt-data coda ${DATA_DIR}/eval.parquet
+   --eval-prompt-data codemimic ${DATA_DIR}/eval.parquet
    --n-samples-per-eval-prompt 1
    --eval-max-response-len 3072
 )
@@ -134,7 +134,7 @@ SGLANG_ARGS=(
 if [ -n "$WANDB_API_KEY" ]; then
    WANDB_ARGS=(
       --use-wandb
-      --wandb-project coda-grpo
+      --wandb-project codemimic-grpo
       --wandb-group ${RUN_NAME}
       --wandb-key ${WANDB_API_KEY}
       --disable-wandb-random-suffix
@@ -170,7 +170,7 @@ BACKEND_ARGS=(
 # Qwen3-VL-8B language tower == Qwen3-8B; rope_theta differs (5e6).
 MODEL_ARGS_ROTARY_BASE=5000000
 source "${SLIME_DIR}/scripts/models/qwen3-8B.sh"
-MODEL_ARGS+=(--spec coda.slime_ext.qwen3_vl get_qwen3_vl_model_provider)
+MODEL_ARGS+=(--spec codemimic.slime_ext.qwen3_vl get_qwen3_vl_model_provider)
 
 export MASTER_ADDR=${MASTER_ADDR:-"127.0.0.1"}
 export no_proxy="127.0.0.1,${MASTER_ADDR}"
@@ -178,11 +178,11 @@ ray start --head --node-ip-address ${MASTER_ADDR} --num-gpus ${NUM_GPUS} --disab
 
 RUNTIME_ENV_JSON="{
   \"env_vars\": {
-    \"PYTHONPATH\": \"/root/Megatron-LM/:${CODA_DIR}\",
+    \"PYTHONPATH\": \"/root/Megatron-LM/:${CodeMimic_DIR}\",
     \"PYTORCH_CUDA_ALLOC_CONF\": \"expandable_segments:True\",
     \"CUDA_DEVICE_MAX_CONNECTIONS\": \"1\",
     \"NCCL_NVLS_ENABLE\": \"${HAS_NVLINK}\",
-    \"CODA_SIM_URL\": \"http://127.0.0.1:8100\"
+    \"CodeMimic_SIM_URL\": \"http://127.0.0.1:8100\"
   }
 }"
 

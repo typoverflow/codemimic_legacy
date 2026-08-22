@@ -10,7 +10,7 @@ Columns:
              to address the sim reward service
 
 Usage (prep env):
-    python -m coda.rl.build_dataset \
+    python -m codemimic.rl.build_dataset \
         --tasks CloseDrawer,CloseMicrowave,CloseCabinet,TurnOnMicrowave,OpenDrawer \
         --eval-frac 0.1 --out-dir /scratch/cgao304/dev/agentic/coda/artifacts/rl_data
 """
@@ -23,9 +23,9 @@ import os
 
 import pandas as pd
 
-from coda import episode_store
-from coda.data.frame_decode import prompt_frames
-from coda.rl.prompts import K_AGENTVIEW_FRAMES, SYSTEM_PROMPT, USER_TEMPLATE
+from codemimic import episode_store
+from codemimic.data.frame_decode import prompt_frames
+from codemimic.rl.prompts import K_AGENTVIEW_FRAMES, SYSTEM_PROMPT, USER_TEMPLATE
 
 
 def build_problem(episode_dir: str, frames_out: str) -> tuple[str, list[str]]:

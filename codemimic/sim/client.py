@@ -9,7 +9,7 @@ import os
 
 import httpx
 
-DEFAULT_URL = os.environ.get("CODA_SIM_URL", "http://127.0.0.1:8100")
+DEFAULT_URL = os.environ.get("CodeMimic_SIM_URL", "http://127.0.0.1:8100")
 
 
 def evaluate(episode_uid: str, code: str, url: str = DEFAULT_URL, timeout: float = 660.0, **kwargs) -> dict:

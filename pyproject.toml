@@ -1,7 +1,7 @@
 [project]
-name = "coda"
+name = "codemimic"
 version = "0.1.0"
-description = "CODA — COde from Demonstrated Actions: RL-finetuning a VLM coding agent to replicate RoboCasa365 teleop demos"
+description = "CodeMimic — COde from Demonstrated Actions: RL-finetuning a VLM coding agent to replicate RoboCasa365 teleop demos"
 requires-python = ">=3.10"
 dependencies = []
 
@@ -24,7 +24,7 @@ prep = [
     "requests",
     "tqdm",
 ]
-# train-client: the only deps coda needs inside the slime docker container
+# train-client: the only deps codemimic needs inside the slime docker container
 train-client = [
     "httpx",
 ]
@@ -34,4 +34,4 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["coda*"]
+include = ["codemimic*"]

@@ -1,4 +1,4 @@
-"""CPU contract test for coda.rl.reward_rm.custom_rm (no slime / no sim needed).
+"""CPU contract test for codemimic.rl.reward_rm.custom_rm (no slime / no sim needed).
 
 Run: envs/prep/bin/python tests/test_reward_rm.py
 """
@@ -17,9 +17,9 @@ class FakeSample:
 
 
 def main() -> None:
-    from coda.rl import reward_rm
+    from codemimic.rl import reward_rm
 
-    args = types.SimpleNamespace(coda_sim_url="http://fake:1", coda_format_penalty=0.0)
+    args = types.SimpleNamespace(codemimic_sim_url="http://fake:1", codemimic_format_penalty=0.0)
 
     async def fake_eval(uid, code, **kw):
         assert uid == "ep00000" and "policy" in code

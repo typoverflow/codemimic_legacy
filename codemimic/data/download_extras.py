@@ -9,7 +9,7 @@ We stream each tar (never storing it on disk) and extract ONLY members under
 `extras/`, skipping the mp4/parquet payload we already have locally.
 
 Usage (prep env):
-    python -m coda.data.download_extras [--only-prefix PREFIX] [--limit N]
+    python -m codemimic.data.download_extras [--only-prefix PREFIX] [--limit N]
 
 Output layout:
     <out>/<source_prefix>/dataset_meta.json
@@ -27,7 +27,7 @@ import tarfile
 
 import requests
 
-from coda.data import v3_reader
+from codemimic.data import v3_reader
 
 DEFAULT_OUT = "/scratch/cgao304/dev/agentic/coda/artifacts/robocasa365_extras"
 BOX_LINKS_PATH = (

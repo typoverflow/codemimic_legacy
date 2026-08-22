@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 V3_ROOT = os.environ.get(
-    "CODA_V3_ROOT",
+    "CodeMimic_V3_ROOT",
     "/data/cgao304/dev/agentic/coda/data/robocasa365-pretrain-atomic",
 )
 

@@ -1,11 +1,11 @@
-"""Custom slime rollout/eval logging: aggregate CODA sim statistics to wandb.
+"""Custom slime rollout/eval logging: aggregate CodeMimic sim statistics to wandb.
 
 Wire with (both hooks return False so slime's default rollout/eval/perf
 logging still runs — these only ADD `*/sim/*` metrics):
-    --custom-rollout-log-function-path coda.rl.wandb_log.log_rollout
-    --custom-eval-rollout-log-function-path coda.rl.wandb_log.log_eval
+    --custom-rollout-log-function-path codemimic.rl.wandb_log.log_rollout
+    --custom-eval-rollout-log-function-path codemimic.rl.wandb_log.log_eval
 
-Source data is sample.metadata["sim"], stashed by coda.rl.reward_rm for every
+Source data is sample.metadata["sim"], stashed by codemimic.rl.reward_rm for every
 sample. Metric namespaces bind to slime's step metrics (rollout/* -> rollout/
 step, eval/* -> eval/step), so each log call includes its step key.
 

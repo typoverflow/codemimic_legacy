@@ -1,0 +1,7 @@
+# Custom config for slime (--custom-config-path): keys become attributes on args.
+codemimic_sim_url: "http://127.0.0.1:8100"
+codemimic_sim_request_timeout: 660.0
+codemimic_max_steps_factor: 1.25
+codemimic_call_timeout_s: 2.0
+codemimic_total_timeout_s: 300.0
+codemimic_format_penalty: 0.0

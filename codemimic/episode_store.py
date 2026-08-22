@@ -1,4 +1,4 @@
-"""Load episodes from the unified per-episode store (built by coda.data.build_store).
+"""Load episodes from the unified per-episode store (built by codemimic.data.build_store).
 
 The store is the single runtime source of truth — one directory per episode:
 

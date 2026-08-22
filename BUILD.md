@@ -1,4 +1,4 @@
-# CODA build log
+# CodeMimic build log
 
 What has been built so far, how it fits together, and how to run it.
 (High-level goals and milestone tracking live in `PLAN.md`; this file is the
@@ -20,7 +20,7 @@ tasks, in `data/`).
 ## Repository layout
 
 ```
-coda/                      project package (all our code — the submodules are unmodified)
+codemimic/                      project package (all our code — the submodules are unmodified)
 ├── episode_store.py       loader for the unified per-episode store (stdlib+numpy only)
 ├── data/                  dataset preparation (runs in the `prep` env)
 │   ├── v3_reader.py       reads the LeRobot-v3 mirror with pyarrow+pyav only (no lerobot)
@@ -43,7 +43,7 @@ coda/                      project package (all our code — the submodules are 
 │   ├── wandb_log.py       rollout/eval log hooks: sim stats (components, terminated_by,
 │   │                      divergence, wall time) -> wandb as rollout/sim/* and eval/*/sim/*
 │   ├── config.yaml        slime --custom-config-path (sim URL, timeouts)
-│   └── run_coda_grpo.sh   GRPO launch script (adapted from slime's geo3k example)
+│   └── run_codemimic_grpo.sh   GRPO launch script (adapted from slime's geo3k example)
 ├── slime_ext/
 │   └── qwen3_vl.py        NATIVE Qwen3-VL training support for slime (see below)
 └── eval/
@@ -80,7 +80,7 @@ Dependency conflicts force isolation (robocasa hard-pins `mujoco==3.3.1`,
    Create with `scripts/setup_sim_env.sh`.
 2. **prep** — `envs/prep` (uv, py3.12): pyarrow/pandas/pyav/httpx. Reads the v3
    mirror directly; no lerobot needed anywhere at runtime.
-3. **train** — docker `slimerl/slime:latest` as container `coda-train`
+3. **train** — docker `slimerl/slime:latest` as container `codemimic-train`
    (`--network host --ipc host --shm-size 32g --ulimit nofile=1048576:1048576`
    -v /data -v /scratch; slime installed editable from the submodule + httpx).
    **Do not `pip install -U transformers`** (see gotchas).
@@ -89,27 +89,27 @@ Dependency conflicts force isolation (robocasa hard-pins `mujoco==3.3.1`,
 
 ```bash
 # sim reward service (host, survives session restarts)
-MUJOCO_GL=egl setsid nohup envs/sim/bin/python -m coda.sim.server \
+MUJOCO_GL=egl setsid nohup envs/sim/bin/python -m codemimic.sim.server \
     --workers 8 --port 8100 > outputs/sim_server.log 2>&1 < /dev/null &
 curl -s localhost:8100/health
 
 # data prep (idempotent; already done for all 7356 episodes)
-envs/prep/bin/python -m coda.data.download_extras   # extras cache (only for rebuilds from scratch)
-envs/prep/bin/python -m coda.data.build_store --workers 12
-envs/prep/bin/python -m coda.data.build_store --verify
-envs/prep/bin/python -m coda.rl.build_dataset --tasks CloseDrawer,CloseMicrowave,CloseCabinet,TurnOnMicrowave,OpenDrawer
+envs/prep/bin/python -m codemimic.data.download_extras   # extras cache (only for rebuilds from scratch)
+envs/prep/bin/python -m codemimic.data.build_store --workers 12
+envs/prep/bin/python -m codemimic.data.build_store --verify
+envs/prep/bin/python -m codemimic.rl.build_dataset --tasks CloseDrawer,CloseMicrowave,CloseCabinet,TurnOnMicrowave,OpenDrawer
 
 # verification suites
-MUJOCO_GL=egl envs/sim/bin/python -m coda.eval.replay_check --per-task 2
-envs/sim/bin/python -m coda.eval.service_check --episodes ep00636,ep06718,ep01065
+MUJOCO_GL=egl envs/sim/bin/python -m codemimic.eval.replay_check --per-task 2
+envs/sim/bin/python -m codemimic.eval.service_check --episodes ep00636,ep06718,ep01065
 envs/prep/bin/python tests/test_reward_rm.py
 
 # frozen-model baseline (serve any VLM with sglang, then:)
-envs/prep/bin/python -m coda.eval.offline_eval --n-episodes 10 --k 4 --tasks ...
+envs/prep/bin/python -m codemimic.eval.offline_eval --n-episodes 10 --k 4 --tasks ...
 
 # GRPO training (sim service must be up)
-docker exec -d coda-train bash -c \
-  "bash /data/cgao304/dev/agentic/coda/coda/rl/run_coda_grpo.sh > /scratch/cgao304/dev/agentic/coda/outputs/grpo_smoke.log 2>&1"
+docker exec -d codemimic-train bash -c \
+  "bash /data/cgao304/dev/agentic/coda/codemimic/rl/run_codemimic_grpo.sh > /scratch/cgao304/dev/agentic/coda/outputs/grpo_smoke.log 2>&1"
 ```
 
 ## Milestones completed (all on 2026-08-20)
@@ -143,7 +143,7 @@ docker exec -d coda-train bash -c \
   reward variance → **GO** for RL (dense signal exists; SFT cold-start likely
   valuable later given 0% success).
 - **M4 — slime GRPO end-to-end on Qwen3-VL-8B.** Because slime only natively
-  trains Qwen3.5-VL, `coda/slime_ext/qwen3_vl.py` adds Qwen3-VL support
+  trains Qwen3.5-VL, `codemimic/slime_ext/qwen3_vl.py` adds Qwen3-VL support
   entirely outside the submodule: HF→Megatron weight loader (registered into
   slime's table at `--spec` import), model provider (Megatron dense Qwen3-8B
   tower + replicated HF ViT), Qwen3-VL's interleaved MRoPE (reuses the Qwen3.5
@@ -174,7 +174,7 @@ docker exec -d coda-train bash -c \
   identity is kept only for env construction.
 - **Unified per-episode store** (user decision, 2026-08-21): all runtime data
   lives in `artifacts/episodes/` — one directory per episode, loaded solely
-  via `coda.episode_store`. The LeRobot-v3 mirror is a prep-time source ONLY
+  via `codemimic.episode_store`. The LeRobot-v3 mirror is a prep-time source ONLY
   (research: v3 cannot represent per-episode blobs / variable-D states, and
   its shared-chunk layout is wrong for RL's random per-episode access;
   robomimic/RoboCasa/GR00T all keep sim-reset data episode-native). Low-dim
@@ -183,7 +183,7 @@ docker exec -d coda-train bash -c \
   time.
 - **Single-turn GRPO first**; multi-turn execute→feedback→revise is phase 2.
 - **Forks stay clean**: both submodules are byte-identical to upstream; all
-  extensions live in `coda/` and hook in via import-path arguments
+  extensions live in `codemimic/` and hook in via import-path arguments
   (`--custom-rm-path`, `--spec`, `--custom-config-path`) plus two runtime
   registry patches applied on import (loader table, vocab unpadder).
 
@@ -202,7 +202,7 @@ docker exec -d coda-train bash -c \
 4. **Vocab padding at TP>1**: Megatron pads vocab 151936→152064 at TP=2;
    slime's export unpadder only matches un-prefixed param names, so our
    `language_model.`-nested embedding reached sglang unsliced (assertion in its
-   weight loader). Patched via `coda.slime_ext.qwen3_vl.register()`.
+   weight loader). Patched via `codemimic.slime_ext.qwen3_vl.register()`.
 5. **Deepstack constraints**: injection requires CP=1 and NO sequence-parallel;
    plain TP is fine (TP=2 halves optimizer memory and shards logits — this is
    what fixed the train-step OOMs, together with `--use-dynamic-batch-size
@@ -214,7 +214,7 @@ docker exec -d coda-train bash -c \
    before every cached-scene reuse.
 7. **Action ordering**: the LeRobot `action` column and robosuite's
    `env.step` use different 12-dim orderings — always convert via
-   `coda.sim.action_order` (validated by the GT-replay probe scoring ≈ 1.0).
+   `codemimic.sim.action_order` (validated by the GT-replay probe scoring ≈ 1.0).
 8. **Robosuite images are vertically flipped** — `obs_api` un-flips.
 9. **sglang rejects `n>1` with image inputs** — use k parallel n=1 requests
    (prefix cache makes them cheap).
@@ -229,7 +229,7 @@ docker exec -d coda-train bash -c \
 
 ## Current state / next steps (M5)
 
-Running services: sim reward service (host, :8100), `coda-train` container.
+Running services: sim reward service (host, :8100), `codemimic-train` container.
 The 20-step smoke run validated mechanics and showed a real learning signal;
 next: scale to all 65 tasks with a curriculum ordered by baseline reward,
 longer runs at higher lr with wandb (`WANDB_API_KEY` enables it in the launch

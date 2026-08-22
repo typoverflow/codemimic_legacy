@@ -27,10 +27,10 @@ def worker_main(conn, worker_id: int, num_gpus: int, episodes_root: str, reward_
 
     import numpy as np  # noqa: PLC0415
 
-    from coda import episode_store  # noqa: PLC0415
-    from coda.sim import reset as R  # noqa: PLC0415
-    from coda.sim.executor import run_policy_code  # noqa: PLC0415
-    from coda.sim.reward import RewardConfig, compute_reward  # noqa: PLC0415
+    from codemimic import episode_store  # noqa: PLC0415
+    from codemimic.sim import reset as R  # noqa: PLC0415
+    from codemimic.sim.executor import run_policy_code  # noqa: PLC0415
+    from codemimic.sim.reward import RewardConfig, compute_reward  # noqa: PLC0415
 
     cfg = RewardConfig(**reward_cfg)
     envs: collections.OrderedDict[str, object] = collections.OrderedDict()  # env_name -> env
@@ -42,10 +42,10 @@ def worker_main(conn, worker_id: int, num_gpus: int, episodes_root: str, reward_
         if env is None:
             while len(envs) >= 2:  # keep footprint bounded
                 _, old = envs.popitem(last=False)
-                loaded_uid.pop(getattr(old, "_coda_env_name", ""), None)
+                loaded_uid.pop(getattr(old, "_codemimic_env_name", ""), None)
                 old.close()
             env = R.create_env_for_bundle(bundle, use_camera_obs=True, camera_size=256)
-            env._coda_env_name = bundle.env_name
+            env._codemimic_env_name = bundle.env_name
             envs[bundle.env_name] = env
         envs.move_to_end(bundle.env_name)
         return env

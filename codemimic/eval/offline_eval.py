@@ -6,7 +6,7 @@ sim reward service, and reports per-task exec_ok / reward mean & within-group
 std / success — the go/no-go signal for RL-from-base.
 
 Usage (prep env; sglang on :30000, sim service on :8100):
-    python -m coda.eval.offline_eval --n-episodes 10 --k 4 [--tasks CloseDrawer,...]
+    python -m codemimic.eval.offline_eval --n-episodes 10 --k 4 [--tasks CloseDrawer,...]
 """
 
 from __future__ import annotations
@@ -19,9 +19,9 @@ import time
 import numpy as np
 import pandas as pd
 
-from coda import episode_store
-from coda.rl.prompts import build_messages, extract_code
-from coda.sim import client as sim_client
+from codemimic import episode_store
+from codemimic.rl.prompts import build_messages, extract_code
+from codemimic.sim import client as sim_client
 
 
 async def generate_codes(args, episode_dir: str, k: int) -> list[str | None]:

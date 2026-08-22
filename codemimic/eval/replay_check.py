@@ -8,7 +8,7 @@ For sampled episodes:
       never depends on replay determinism).
 
 Usage:
-    MUJOCO_GL=egl envs/sim/bin/python -m coda.eval.replay_check --per-task 2 [--tasks CloseDrawer,...]
+    MUJOCO_GL=egl envs/sim/bin/python -m codemimic.eval.replay_check --per-task 2 [--tasks CloseDrawer,...]
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ import traceback
 
 import numpy as np
 
-from coda import episode_store
-from coda.sim import reset as R
+from codemimic import episode_store
+from codemimic.sim import reset as R
 
 
 def check_episode(env, bundle) -> dict:

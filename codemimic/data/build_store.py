@@ -1,7 +1,7 @@
 """Build the unified per-episode store from the v3 mirror + downloaded extras.
 
 Replaces build_index.py + build_bundles.py. One store, one directory per
-episode (see coda.episode_store for the layout). Sources are read in grouped
+episode (see codemimic.episode_store for the layout). Sources are read in grouped
 single passes over the v3 mirror's shared files:
 
   stage A  actions + reset data: one read per shared data parquet; extras
@@ -14,8 +14,8 @@ single passes over the v3 mirror's shared files:
 Idempotent/resumable: every stage skips episodes whose outputs already exist.
 
 Usage (prep env):
-    python -m coda.data.build_store [--workers 8] [--only-task CloseDrawer] [--limit N]
-    python -m coda.data.build_store --verify   # validate the finished store
+    python -m codemimic.data.build_store [--workers 8] [--only-task CloseDrawer] [--limit N]
+    python -m codemimic.data.build_store --verify   # validate the finished store
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import numpy as np
 import pandas as pd
 
-from coda.data import v3_reader
-from coda.sim.action_order import lerobot_to_env
+from codemimic.data import v3_reader
+from codemimic.sim.action_order import lerobot_to_env
 
 DEFAULT_EXTRAS_ROOT = "/scratch/cgao304/dev/agentic/coda/artifacts/robocasa365_extras"
 DEFAULT_OUT = "/scratch/cgao304/dev/agentic/coda/artifacts/episodes"
@@ -329,7 +329,7 @@ def write_manifest(out_root: str) -> None:
 # -------------------------------------------------------------------- verify
 
 def verify(args) -> None:
-    from coda import episode_store
+    from codemimic import episode_store
 
     df = enumerate_episodes(args.v3_root, args.extras_root)
     uids = episode_store.list_uids(args.out)

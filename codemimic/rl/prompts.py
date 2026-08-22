@@ -84,7 +84,7 @@ def build_messages(episode_dir: str) -> list[dict]:
     """OpenAI chat-completions style messages with interleaved images.
 
     Frames are decoded from the episode's per-episode video clips (prep env)."""
-    from coda.data.frame_decode import prompt_frames
+    from codemimic.data.frame_decode import prompt_frames
 
     with open(os.path.join(episode_dir, "episode.json")) as f:
         meta = json.load(f)

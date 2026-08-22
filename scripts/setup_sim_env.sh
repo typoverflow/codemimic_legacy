@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create the `sim` environment: robocasa + robosuite + the coda sim service deps.
+# Create the `sim` environment: robocasa + robosuite + the codemimic sim service deps.
 # robocasa is installed --no-deps to skip its lerobot==0.3.3 and tianshou pins
 # (both pull torch and are unused by the sim service; episode bundles are
 # self-contained so lerobot is never needed at sim runtime).

@@ -12,3 +12,4 @@ wandb/
 third_party/robosuite/
 robocasa/macros_private.py
 .omc/
+paper/
