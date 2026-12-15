@@ -1,0 +1,519 @@
+diff --git a/harness/src/rua_harness/benches/libero/protocol.py b/harness/src/rua_harness/benches/libero/protocol.py
+index e53a988..e1b096b 100644
+--- a/harness/src/rua_harness/benches/libero/protocol.py
++++ b/harness/src/rua_harness/benches/libero/protocol.py
+@@ -36,6 +36,8 @@ PERTURBATIONS = ("swap", "object", "lan", "task")
+ #: the test suites, in order
+ SUITES = tuple(f"{base}_{p}" for p in PERTURBATIONS for base in BASES)
+ TASKS_PER_SUITE = 10
++# LIBERO-90 has demonstrations, but no corresponding PRO perturbation suites.
++DEMO_TASK_COUNTS = {**dict.fromkeys(BASES, TASKS_PER_SUITE), "libero_90": 90}
+ #: tasks whose initial states the release leaves empty
+ NO_INIT_STATES = frozenset({"libero_10_object_t4", "libero_spatial_task_t3", "libero_spatial_task_t7",
+                             "libero_10_task_t2"})
+@@ -74,6 +76,9 @@ def test_tasks() -> list[str]:
+ def official_steps(task: str) -> int:
+     """The control steps of an episode of this task: LIBERO-PRO's step limit for the task's suite."""
+     suite, _ = parse_task(task)
++    if suite == "libero_90":
++        # No PRO budget for this suite. Use the longest base budget for training.
++        return OFFICIAL_STEPS["libero_10"]
+     for base, steps in OFFICIAL_STEPS.items():
+         if suite == base or suite.startswith(base + "_"):
+             return steps
+diff --git a/harness/src/rua_harness/benches/libero/server.py b/harness/src/rua_harness/benches/libero/server.py
+index 816b78d..66e750d 100644
+--- a/harness/src/rua_harness/benches/libero/server.py
++++ b/harness/src/rua_harness/benches/libero/server.py
+@@ -15,8 +15,10 @@ import time
+
+ import numpy as np
+
+-from ..armserver import ArmServer, main as serve_main, prepare  # noqa: F401 - prepare: for the warm server
+-from . import control, sim as S
++from ..armserver import ArmServer, prepare  # noqa: F401 - prepare: for the warm server
++from ..armserver import main as serve_main
++from . import control
++from . import sim as S
+
+
+ class Server(ArmServer):
+@@ -34,7 +36,7 @@ class Server(ArmServer):
+         self.start_tcp: np.ndarray | None = None
+
+     def open(self, task: str, seed: int, size: int = 512, embodiment: str | None = None,
+-             profile=None, camera_config=None, camera_view=None, camera_seed=None) -> dict:
++             profile=None, camera_config=None, camera_view=None, camera_seed=None, scene=None) -> dict:
+         t0 = time.time()
+         from .profiles import resolve_profile
+         options = resolve_profile(profile, task, seed, size=size, embodiment=embodiment,
+@@ -45,13 +47,19 @@ class Server(ArmServer):
+             self.sim = None
+             self.sim = S.LiberoSim(task, **options)
+             self.sim_options = options
+-        facts = self.sim.reset(int(seed))
++        facts = self.sim.reset(int(seed), scene=scene)
+         self.robot = control.Robot(self.sim)
+         self.start_tcp = self.sim.tcp()
+         self.home_joints = self.sim.arm_joints()
+         return {"facts": facts, "start": self.sim.proprio(), "seconds": round(time.time() - t0, 2),
+                 "level": self.robot.level()}
+
++    def op_motion(self, start: int) -> dict:
++        """Host-side evidence only. No reference or scoring information enters a tool response."""
++        if self.sim.motion is None or not 0 <= start < len(self.sim.motion):
++            raise ValueError("No recorded motion at the requested step")
++        return {"samples": np.stack(self.sim.motion[start:])}
++
+     def home_goal(self) -> np.ndarray:
+         return self.start_tcp.copy()
+
+diff --git a/harness/src/rua_harness/benches/libero/session.py b/harness/src/rua_harness/benches/libero/session.py
+index d1869f3..36763c6 100644
+--- a/harness/src/rua_harness/benches/libero/session.py
++++ b/harness/src/rua_harness/benches/libero/session.py
+@@ -14,7 +14,7 @@ from typing import Any
+ from ..pose import shown_angles
+ from ..session import ArmSession
+ from . import protocol as P
+-from .host import FINGER_STROKE_M, LiberoHost
++from .host import LiberoHost
+
+ ROOT = Path(__file__).resolve().parents[4]
+ SKILLS = ROOT / "skills" / "libero"
+@@ -35,12 +35,13 @@ class LiberoSession(ArmSession):
+
+     def __init__(self, info: dict[str, Any], *, python: str, env_file: str | None = None,
+                  egl_device: str | None = None, size: int = P.IMAGE_SIZE, embodiment: str | None = None,
+-                 profile=None, camera_config=None, camera_view=None, camera_seed=None):
++                 profile=None, camera_config=None, camera_view=None, camera_seed=None, scene=None):
+         super().__init__(info, python=python, env_file=env_file, egl_device=egl_device, size=size)
+         self.task = str(info["task_name"])
+         self.seed = int(info["eval_seed"])
+         self.suite, self.index = P.parse_task(self.task)
+         self.embodiment = embodiment
++        self.scene_reset = scene
+         self.profile = profile
+         self.camera_options = {k: v for k, v in dict(camera_config=camera_config, camera_view=camera_view,
+                                                     camera_seed=camera_seed).items() if v is not None}
+@@ -51,6 +52,8 @@ class LiberoSession(ArmSession):
+             args["embodiment"] = self.embodiment
+         if self.profile is not None:
+             args["profile"] = self.profile
++        if self.scene_reset is not None:
++            args["scene"] = self.scene_reset
+         args.update(self.camera_options)
+         return args
+
+diff --git a/harness/src/rua_harness/benches/libero/sim.py b/harness/src/rua_harness/benches/libero/sim.py
+index 4bc9d32..3a53012 100644
+--- a/harness/src/rua_harness/benches/libero/sim.py
++++ b/harness/src/rua_harness/benches/libero/sim.py
+@@ -117,7 +117,7 @@ class LiberoSim:
+         return self.env.env
+
+     # -- episode ---------------------------------------------------------------------------------
+-    def reset(self, seed: int) -> dict:
++    def reset(self, seed: int, *, scene=None) -> dict:
+         from robosuite.utils.errors import RandomizationError
+
+         if self.calibrated_cameras is not None:
+@@ -134,15 +134,20 @@ class LiberoSim:
+                 continue
+         else:
+             raise RuntimeError(f"LIBERO could not place the fixtures in {RESET_TRIES} tries")
+-        init = P.init_index(seed, len(self.init_states))
+-        if self.embodiment == "droid":
++        init = P.init_index(seed, len(self.init_states)) if scene is None else None
++        settle = P.SETTLE_STEPS if scene is None else 0
++        if scene is not None:
++            from .demonstration import restore
++
++            restore(self, seed, scene)
++        elif self.embodiment == "droid":
+             from .robotiq import restore_task_state
+             self.copied_scene_joints = restore_task_state(env, self.bddl, self.horizon, self.size, self.init_states[init], seed)
+         else:
+             env.set_init_state(self.init_states[init])
+         self.model = self.rs.sim.model._model
+         self.data = self.rs.sim.data._data
+-        for _ in range(P.SETTLE_STEPS):
++        for _ in range(settle):
+             env.step(np.array(SETTLE_ACTION))
+         self.steps = 0
+         self.success = False
+@@ -150,23 +155,28 @@ class LiberoSim:
+         self.timings = {"physics_s": 0.0, "observation_s": 0.0}
+         self.to_start = np.linalg.inv(self.body_world(BASE_BODY))
+         self._ids()
++        self.motion = None
++        if scene is not None:
++            from .demonstration import pose_sample
++
++            self.motion = [pose_sample(self)]
+         if self.calibration is not None:
+             from .cameras import CalibratedCameras
+             self.calibrated_cameras = CalibratedCameras(self, self.calibration, seed, self.camera_view, self.camera_seed)
+         if self.embodiment == "droid":
+-            from .robotiq import PADS, HAND
++            from .robotiq import HAND, PADS
+             A.check_tool_axes(self.model, self.data, self.site_id, SITE_TO_TOOL, pads=PADS, hand=HAND)
+         else:
+             A.check_tool_axes(self.model, self.data, self.site_id, SITE_TO_TOOL)
+-        from .cameras import CV_TO_GL
+         from ..pose import shown_angles
++        from .cameras import CV_TO_GL
+         self.facts = {
+             "task": self.task, "suite": self.suite, "task_index": self.index, "seed": seed, "init_state": init,
+             "instruction": str(self.info.language).strip(), "task_label": str(self.info.name),
+             "embodiment": self.embodiment,
+             "environment": self.profile or ("libero_robotiq" if self.embodiment == "droid" else "libero"),
+             "robot": type(self.rs.robots[0].robot_model).__name__, "horizon": self.horizon, "step_s": P.STEP_S,
+-            "settle_steps": P.SETTLE_STEPS,
++            "settle_steps": settle,
+             "camera_calibration": self.calibrated_cameras.calibration if self.calibrated_cameras else None,
+             "eef": self.eef_info(),
+             "initial_tool_angles": list(shown_angles(self.tcp()[:3, :3])),
+@@ -215,6 +225,10 @@ class LiberoSim:
+             return False
+         self.env.step(np.asarray(action, dtype=np.float64))
+         self.steps += 1
++        if self.motion is not None:
++            from .demonstration import pose_sample
++
++            self.motion.append(pose_sample(self))
+         if bool(self.env.check_success()):
+             self.success = True
+         return not self.over
+diff --git a/rl/README.md b/rl/README.md
+index 54f5927..c979432 100644
+--- a/rl/README.md
++++ b/rl/README.md
+@@ -2,6 +2,8 @@
+
+ Online GRPO RL (`N=8` rollouts per initial state, terminal `1`/`0` completion reward) across all four LIBERO suites (`libero_spatial`, `libero_object`, `libero_goal`, `libero_10`) over the `src/fast_rua/` RL engine and `harness/` 3D perception & control interface.
+
++For verified teleoperation resets and an optional success plus motion reward, see [LIBERO motion reward](libero_mimic.md).
++
+ ## Supported Profiles (`RUA_HARNESS_BENCH`)
+ - `RUA_HARNESS_BENCH=libero` (default): Standard LIBERO Panda gripper with native `512x512` external + wrist cameras (`libero_all_train.json`, `tool_config_libero_gso_concise_prompt.yaml`).
+ - `RUA_HARNESS_BENCH=libero_robotiq`: Mixed Panda / Robotiq 2F-85 gripper with calibrated FR3 `1280x720` multi-view cameras (`libero_robotiq_all_train.json`, `tool_config_libero_robotiq_concise_prompt.yaml`).
+diff --git a/rl/scripts/_launch_grpo.sh b/rl/scripts/_launch_grpo.sh
+index 60db567..a168436 100755
+--- a/rl/scripts/_launch_grpo.sh
++++ b/rl/scripts/_launch_grpo.sh
+@@ -109,7 +109,7 @@ EXTERNAL_MODULES=fast_rua.rollout.server,$MODEL_MODULES${EXTRA_MODULES:+,$EXTRA_
+ RAY_ARGS=(
+   "$ENV_VAR.VERL_USE_EXTERNAL_MODULES='$EXTERNAL_MODULES'"
+   # this tree's fast_rua and verl; src/fast_rua/utils/sitecustomize presizes each process's descriptor table
+-  "$ENV_VAR.PYTHONPATH='$ROOT/src/fast_rua/utils/sitecustomize:$ROOT:$VERL_SRC'"
++  "$ENV_VAR.PYTHONPATH='$ROOT/src/fast_rua/utils/sitecustomize:$ROOT/src:$ROOT:$VERL_SRC'"
+   "$ENV_VAR.VERL_FILE_LOGGER_PATH=$RUN/metrics_$START_TIME.jsonl"
+   # LIBERO's servers (src/fast_rua/envs/libero/configs/tool_config.yaml), one per slot the rollout machines offer as libero
+   # (scripts/start_ray_node.sh), each a simulator process in LIBERO's environment, rendering on the CPU
+@@ -135,7 +135,7 @@ export RAY_ADDRESS=${RAY_ADDRESS:-auto}
+ export FAST_RUA_LOG_DIR
+ export WANDB_DIR=$RUN
+ export VERL_USE_EXTERNAL_MODULES=$EXTERNAL_MODULES
+-export PYTHONPATH=$ROOT/src/fast_rua/utils/sitecustomize:$ROOT:$VERL_SRC${PYTHONPATH:+:$PYTHONPATH}
++export PYTHONPATH=$ROOT/src/fast_rua/utils/sitecustomize:$ROOT/src:$ROOT:$VERL_SRC${PYTHONPATH:+:$PYTHONPATH}
+ # verl: the launch goes on only with the checkout scripts/install.sh verl built, the upstream commit of
+ # 3rdparty/verl/UPSTREAM with 3rdparty/verl/patches
+ bash "$ROOT/3rdparty/verl/scripts/checkout_verl.sh" --check | tee -a "$RUN/train.log"
+diff --git a/rl/scripts/run_rl_libero.sh b/rl/scripts/run_rl_libero.sh
+index 944da09..811ef67 100755
+--- a/rl/scripts/run_rl_libero.sh
++++ b/rl/scripts/run_rl_libero.sh
+@@ -81,12 +81,43 @@ export LOGGER=${LOGGER:-$(_rl_cfg trainer.logger '["console","file","tensorboard
+
+ _servers_per_node=${LIBERO_SERVERS_PER_NODE:-$(_rl_cfg cluster.libero_servers_per_node 32)}
+ export RUA_HARNESS_SERVER_N=${RUA_HARNESS_SERVER_N:-$((ROLLOUT_NNODES * _servers_per_node))}
+-export INITIAL_STATE_SAMPLING=${INITIAL_STATE_SAMPLING:-$(_rl_cfg trainer.initial_state_sampling.enable true)}
++
+
+ default_episodes=$(_resolve_repo_path "$(_rl_cfg data.train_files)")
+ default_val=$(_resolve_repo_path "$(_rl_cfg data.val_files)")
+ default_tool=$(_resolve_repo_path "$(_rl_cfg data.tool_config)")
+
++ENV_VAR=+ray_kwargs.ray_init.runtime_env.env_vars
++mode_args=()
++# Keep the original MIMIC_DIR-only entry point as shorthand for CodeMimic.
++mode=${LIBERO_MODE:-${MIMIC_DIR:+codemimic}}
++case ${mode:-benchmark} in
++  benchmark)
++    if [[ -n ${MIMIC_DIR:-}${MIMIC_WEIGHT:-}${TASK_SAMPLING:-} ]]; then
++      echo "Demo settings require LIBERO_MODE=codemimic" >&2
++      exit 1
++    fi
++    initial_sampling=$(_rl_cfg trainer.initial_state_sampling.enable true)
++    ;;
++  codemimic)
++    if [[ ${RUA_HARNESS_BENCH:-libero} != libero || -z ${MIMIC_DIR:-} || ! -s $MIMIC_DIR/episodes.json || -n ${EPISODES:-} ]]; then
++      echo "CodeMimic requires LIBERO Panda, MIMIC_DIR with episodes.json and no EPISODES override" >&2
++      exit 1
++    fi
++    demo_root=$(cd "$MIMIC_DIR" && pwd -P)
++    default_episodes=$demo_root/episodes.json
++    initial_sampling=false
++    mode_args=(
++      "+data.codemimic_sampling=${TASK_SAMPLING:-task}"
++      "data.seed=42"
++      "algorithm.filter_groups.metric=policy_reward"
++      "$ENV_VAR.RUA_HARNESS_MIMIC_DIR='$demo_root'"
++      "$ENV_VAR.RUA_HARNESS_MIMIC_WEIGHT='${MIMIC_WEIGHT:-0.25}'"
++    )
++    ;;
++  *) echo "Expected LIBERO_MODE=benchmark or codemimic" >&2; exit 1 ;;
++esac
++export INITIAL_STATE_SAMPLING=${INITIAL_STATE_SAMPLING:-$initial_sampling}
+ export EPISODES=${EPISODES:-$default_episodes}
+ export VAL_EPISODES=${VAL_EPISODES:-$default_val}
+ export TOOL_CONFIG=${TOOL_CONFIG:-$default_tool}
+@@ -109,8 +140,8 @@ _skip_prob=${INITIAL_STATE_SKIP_PROB:-$(_rl_cfg trainer.initial_state_sampling.s
+ _rec_groups=${INITIAL_STATE_RECOVERY_GROUPS:-$(_rl_cfg trainer.initial_state_sampling.recovery_groups 1)}
+ _rec_min_fail=${INITIAL_STATE_RECOVERY_MIN_FAILURES:-$(_rl_cfg trainer.initial_state_sampling.recovery_min_failures 2)}
+
+-ENV_VAR=+ray_kwargs.ray_init.runtime_env.env_vars
+ ARGS=(
++  "${mode_args[@]}"
+   "actor_rollout_ref.rollout.agent.default_agent_loop=${_agent_loop}"
+   "actor_rollout_ref.rollout.multi_turn.format=${_multi_turn_fmt}"
+   "actor_rollout_ref.rollout.standalone_gpu_memory_utilization=${_rollout_mem}"
+diff --git a/src/fast_rua/agent_loop/agent_loop.py b/src/fast_rua/agent_loop/agent_loop.py
+index c6be512..986a177 100644
+--- a/src/fast_rua/agent_loop/agent_loop.py
++++ b/src/fast_rua/agent_loop/agent_loop.py
+@@ -65,10 +65,11 @@ class PearAgentLoop(ToolAgentLoop):
+             finally:
+                 await self.tool.close(self.episode)
+
+-        # the reward is the environment's success; with reward_score set here verl calls no reward function, and the
++        # With reward_score set here verl calls no reward function, and the
+         # extra info becomes the val-aux/<data_source>/<key> metrics
+-        output.reward_score = float(self.episode.success)
++        output.reward_score = self.episode.score
+         output.extra_fields["reward_extra_info"] = {
++            **self.episode.reward_metrics,
+             "success": float(self.episode.success),
+             "done": float(self.episode.done),
+         }
+@@ -82,6 +83,7 @@ class PearAgentLoop(ToolAgentLoop):
+         record = {
+             "env": self.episode.env_args,
+             "task": self.tool.env_class.task_name(self.episode.env_args),
++            **self.episode.reward_metrics,
+             "success": self.episode.success,
+             "done": self.episode.done,
+             "end_reason": self.end_reason.value,
+@@ -90,6 +92,9 @@ class PearAgentLoop(ToolAgentLoop):
+             "uid": kwargs["uid"],
+             "step": int(kwargs["global_steps"]),
+         }
++        if "policy_reward" in self.episode.reward_metrics:
++            filtering = self.config.algorithm.filter_groups
++            record["group_metric"] = filtering.metric if filtering.enable else None
+         logger.warning("EPISODE_END %s", record)
+         ProgressTracker.report_trajectory(record)
+
+@@ -107,6 +112,7 @@ class PearAgentLoop(ToolAgentLoop):
+
+         # the initial observation: the task instruction and the first frames
+         content, result = await self._open_episode()
++        self.episode.reward_metrics.update(result.get("reward_metrics", {}))
+
+         agent_data.image_data = []
+         self._add_messages(
+diff --git a/src/fast_rua/agent_loop/episode.py b/src/fast_rua/agent_loop/episode.py
+index 02e187b..853413a 100644
+--- a/src/fast_rua/agent_loop/episode.py
++++ b/src/fast_rua/agent_loop/episode.py
+@@ -27,6 +27,13 @@ class Episode:
+     done: bool = False  # the simulator ended the episode
+     success: bool = False  # it ended with the task done
+
++    # Optional trajectory-level score, separate from the simulator's binary verdict.
++    reward_metrics: dict[str, float] = field(default_factory=dict)
++
++    @property
++    def score(self) -> float:
++        return self.reward_metrics.get("policy_reward", float(self.success))
++
+     def update(self, result: dict[str, Any]) -> None:
+         """Accounts for one of the model's actions by the simulator's ``result``, whose ``actions`` are the native
+         actions taken."""
+@@ -36,6 +43,7 @@ class Episode:
+         self.num_chunks += 1
+         self.done = bool(result["done"])
+         self.success = self.is_success(result)
++        self.reward_metrics.update(result.get("reward_metrics", {}))
+
+     def record(self) -> dict[str, Any]:
+         """Returns the run as the val dumps and the evaluation's records keep it."""
+@@ -48,6 +56,7 @@ class Episode:
+             "chunk_rewards": self.chunk_rewards,
+             "done": self.done,
+             "success": self.success,
++            **self.reward_metrics,
+         }
+
+     @staticmethod
+diff --git a/src/fast_rua/envs/rua_harness/env.py b/src/fast_rua/envs/rua_harness/env.py
+index 0237254..8d94856 100644
+--- a/src/fast_rua/envs/rua_harness/env.py
++++ b/src/fast_rua/envs/rua_harness/env.py
+@@ -96,8 +96,9 @@ class RuaHarnessLiberoEnv(StatefulEnv):
+         return f"{env_args['suite']}/task_{env_args['task_id']}"
+
+     def __init__(self, suite: str, task_id: int, trial_id: int):
+-        if not 0 <= int(task_id) < 10 or not 0 <= int(trial_id) < 50:
+-            raise ValueError("Expected task_id in 0..9 and trial_id in 0..49")
++        task_count = 90 if suite == "libero_90" else 10
++        if not 0 <= int(task_id) < task_count or not 0 <= int(trial_id) < 50:
++            raise ValueError(f"Expected task_id in 0..{task_count - 1} and trial_id in 0..49")
+         self.suite, self.task_id, self.trial_id = suite, int(task_id), int(trial_id)
+         self.session = self.kernel = self.rec = None
+         self.pictures = []
+@@ -157,7 +158,7 @@ class RuaHarnessLiberoEnv(StatefulEnv):
+                 card = card.replace("LIBERO-PRO", label)
+                 card += (f"\nYou have up to {self.max_turns} replies and {self.budget_s / 60:.0f} minutes "
+                          f"for this episode; {self.session.timing_note()}\n")
+-            elif self.suite in ("libero_spatial", "libero_object", "libero_goal", "libero_10"):
++            elif self.suite in ("libero_spatial", "libero_object", "libero_goal", "libero_10", "libero_90"):
+                 card = card.replace("(LIBERO-PRO,", "(LIBERO base suite in the RuaHarness LIBERO-PRO backend,")
+             native_xml = os.environ.get("RUA_HARNESS_NATIVE_XML") == "1"
+             self.prompt = self.harness_prompt()
+diff --git a/src/fast_rua/envs/rua_harness/libero_gso.py b/src/fast_rua/envs/rua_harness/libero_gso.py
+index 8c7b8ce..f2c36d4 100644
+--- a/src/fast_rua/envs/rua_harness/libero_gso.py
++++ b/src/fast_rua/envs/rua_harness/libero_gso.py
+@@ -9,6 +9,43 @@ from fast_rua.envs.rua_harness.env import RuaHarnessLiberoEnv
+ class LiberoGsoEnv(RuaHarnessLiberoEnv):
+     LIBERO_PROFILE = "libero"
+
++    def __init__(self, suite, task_id, trial_id, demo_key=None):
++        super().__init__(suite, task_id, trial_id)
++        self.demo_key = demo_key
++        self.coverage = None
++
++    def libero_session_options(self):
++        options = super().libero_session_options()
++        if self.demo_key is not None:
++            from .mimic import load_reference
++
++            scene, self.coverage = load_reference(
++                os.environ["RUA_HARNESS_MIMIC_DIR"], self.demo_key, (self.suite, self.task_id, self.trial_id)
++            )
++            options["scene"] = scene
++        return options
++
++    def _result(self, text, before, outcome):
++        result = super()._result(text, before, outcome)
++        if self.coverage is not None:
++            from .mimic import mixed_reward
++
++            steps = result["native_steps"]
++            if self.coverage.frames < steps + 1:
++                samples = self.session.call("motion", start=self.coverage.frames)["samples"]
++                self.coverage.extend(samples, steps)
++            if self.coverage.frames != steps + 1:
++                raise ValueError("Simulator step count went backwards")
++            metrics = self.coverage.metrics()
++            weight = float(os.environ["RUA_HARNESS_MIMIC_WEIGHT"])
++            # Leave native terminal rewards untouched. Episode.is_success reads them.
++            result["reward_metrics"] = dict(
++                metrics,
++                mimic_weight=weight,
++                policy_reward=mixed_reward(sum(result["rewards"]), metrics["coverage"], weight),
++            )
++        return result
++
+     def harness_prompt(self):
+         # Keep the SFT's tool documentation. The original fixed Panda cameras
+         # need their original world description, not the calibrated Robotiq one.
+diff --git a/src/fast_rua/monitor/progress_tracker.py b/src/fast_rua/monitor/progress_tracker.py
+index fb6f156..e06f529 100644
+--- a/src/fast_rua/monitor/progress_tracker.py
++++ b/src/fast_rua/monitor/progress_tracker.py
+@@ -41,15 +41,21 @@ class ProgressTracker:
+         step_records = [r for r in self.records if r["step"] == step]
+
+         groups: dict[Any, list[bool]] = collections.defaultdict(list)
++        scores = collections.defaultdict(set)
+         tasks: dict[str, list[int]] = {}
+         for r in step_records:
+             groups[r["uid"]].append(bool(r["success"]))
++            metric = r.get("group_metric", "success")
++            if metric is not None:
++                scores[r["uid"]].add(r[metric])
+             counts = tasks.setdefault(r["task"], [0, 0])
+             counts[0] += 1
+             counts[1] += int(bool(r["success"]))
+
+-        judged_groups = [g for g in groups.values() if len(g) == rollout_n]
+-        kept_groups = [g for g in judged_groups if rollout_n == 1 or 0 < sum(g) < rollout_n]
++        judged = {uid: g for uid, g in groups.items() if len(g) == rollout_n}
++        judged_groups = judged.values()
++        # A disabled filter has no scores. Success statistics remain binary in every mode.
++        kept_groups = [uid for uid in judged if rollout_n == 1 or len(scores[uid]) != 1]
+
+         return {
+             "started": self.start_time,
+diff --git a/src/fast_rua/trainer/config.py b/src/fast_rua/trainer/config.py
+index 78dc512..e48a0a1 100644
+--- a/src/fast_rua/trainer/config.py
++++ b/src/fast_rua/trainer/config.py
+@@ -49,6 +49,21 @@ class RunConfig:
+         # verl merges the workers' environment into its own outside this config, where a value that interpolates one of
+         # the run's keys would stay its text
+         OmegaConf.resolve(self.config.ray_kwargs)
++        mimic_dir = OmegaConf.select(self.config, "ray_kwargs.ray_init.runtime_env.env_vars.RUA_HARNESS_MIMIC_DIR")
++        sampling = self.config.data.get("codemimic_sampling")
++        if mimic_dir or sampling is not None:
++            if not mimic_dir:
++                raise ValueError("CodeMimic requires a verified demonstration directory")
++            from fast_rua.envs.rua_harness.mimic import validate_training
++
++            validate_training(
++                mimic_dir,
++                self.config.data.train_files,
++                self.config.algorithm.filter_groups,
++                sampling=sampling,
++                weight=self.config.ray_kwargs.ray_init.runtime_env.env_vars.RUA_HARNESS_MIMIC_WEIGHT,
++                adaptive=self.config.trainer.v1.sampler.initial_state_sampling.enable,
++            )
+
+     def _set_sizes(self) -> None:
+         """Sets verl's keys that follow from run_sizes: a replica's decoding slots, the agent loop's processes and the
+diff --git a/src/fast_rua/trainer/replay_buffer.py b/src/fast_rua/trainer/replay_buffer.py
+index 2a22582..f162931 100644
+--- a/src/fast_rua/trainer/replay_buffer.py
++++ b/src/fast_rua/trainer/replay_buffer.py
+@@ -144,6 +144,9 @@ class PearReplayBuffer(ReplayBufferAsync):
+
+         rates = np.array([rate for rate, _ in group_pass_rates])
+         prefix = self._metrics_prefix(partition_id)
++        if self.filter_groups_metric == "policy_reward":
++            # A continuous DAPO score is not a binary success rate.
++            return {f"{prefix}/filter_groups/mean_policy_reward": float(rates.mean())}
+         metrics.update(
+             {
+                 f"{prefix}/filter_groups/avg@n": float(rates.mean()),
+diff --git a/src/fast_rua/trainer/trainer.py b/src/fast_rua/trainer/trainer.py
+index b7006b6..992c903 100644
+--- a/src/fast_rua/trainer/trainer.py
++++ b/src/fast_rua/trainer/trainer.py
+@@ -172,6 +172,14 @@ class SessionTrainerMixin(SessionCapMixin):
+
+     def _init_dataloader(self) -> None:
+         super()._init_dataloader()
++        if self.config.data.get("codemimic_sampling") == "task":
++            from fast_rua.trainer.task_sampling import TaskSampler
++
++            # Replace only the row order before the first iteration. Keep torchdata's
++            # stateful batching, collation, prefetch, and validation loader unchanged.
++            self.train_dataloader.batch_sampler.sampler = TaskSampler(
++                self.train_dataset.dataframe["extra_info"], self.config.data.seed
++            )
+         self.train_dataloader = InitialStateDataLoader(
+             self.train_dataloader, self._initial_state_sampling,
+             resume_source_dataset_size=self.config.trainer.v1.sampler.get("resume_source_dataset_size"),

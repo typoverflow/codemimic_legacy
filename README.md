@@ -9,6 +9,10 @@ This file covers **how to build the environments**. For the architecture,
 milestones, and gotchas see [`BUILD.md`](BUILD.md); for goals and roadmap see
 [`PLAN.md`](PLAN.md).
 
+## LIBERO with Fast-RUA
+
+For task-balanced GRPO with replay-verified teleoperation resets and mixed success and motion rewards, see [CodeMimic mode for Fast-RUA](integrations/fast_rua/README.md). The instructions below cover the original RoboCasa setup.
+
 ## Prerequisites
 
 - Linux host with NVIDIA GPUs (training uses 8), Docker with the NVIDIA
